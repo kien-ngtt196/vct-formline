@@ -254,11 +254,11 @@ def _scale(value, low, high, out_low=58, out_high=98, default=75):
 
 
 ROLE_OVR_WEIGHTS = {
-    "Duelist": {"FRG": 0.38, "AIM": 0.28, "INT": 0.18, "CON": 0.16},
-    "Sentinel": {"CON": 0.28, "AIM": 0.26, "FRG": 0.22, "INT": 0.16, "SUP": 0.08},
-    "Controller": {"SUP": 0.30, "CON": 0.28, "INT": 0.16, "AIM": 0.14, "FRG": 0.12},
-    "Initiator": {"SUP": 0.30, "CON": 0.28, "INT": 0.16, "AIM": 0.14, "FRG": 0.12},
-    "Flex": {"FRG": 0.22, "AIM": 0.20, "CON": 0.22, "SUP": 0.20, "INT": 0.16},
+    "Duelist": {"FRG": 0.38, "AIM": 0.28, "STG": 0.18, "CON": 0.16},
+    "Sentinel": {"CON": 0.28, "AIM": 0.26, "FRG": 0.22, "STG": 0.16, "SUP": 0.08},
+    "Controller": {"SUP": 0.30, "CON": 0.28, "STG": 0.16, "AIM": 0.14, "FRG": 0.12},
+    "Initiator": {"SUP": 0.30, "CON": 0.28, "STG": 0.16, "AIM": 0.14, "FRG": 0.12},
+    "Flex": {"FRG": 0.22, "AIM": 0.20, "CON": 0.22, "SUP": 0.20, "STG": 0.16},
 }
 
 
@@ -375,7 +375,7 @@ def _fifa_substats(metrics, is_igl, is_career_igl=False):
     return {
         "FRG": frg,
         "AIM": aim,
-        "INT": intl_stat,
+        "STG": intl_stat,
         "SUP": sup,
         "CON": con,
         "IGL": igl_stat,

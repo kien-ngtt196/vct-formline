@@ -560,6 +560,7 @@ body:has(.sim-page:not([hidden])) {
   letter-spacing: .05em;
   color: #9ba3b0;
   min-width: 2.3em;
+  white-space: nowrap;
 }
 .fut-stat-row.is-elite .fut-stat-val { color: var(--fut-elite); }
 

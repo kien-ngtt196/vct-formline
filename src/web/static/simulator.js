@@ -250,7 +250,7 @@
     const rawSubs = person.substats;
     const substats = rawSubs ? {
       ...rawSubs,
-      INT: rawSubs.INT ?? rawSubs.OPN ?? (
+      STG: rawSubs.STG ?? rawSubs.STAGE ?? rawSubs.INT ?? rawSubs.OPN ?? (
         person.intl_maps
           ? scale(person.intl_rating ?? person.rating, 0.78, 1.24, 62, 96)
           : 60
@@ -259,7 +259,7 @@
     } : {
       FRG: scale(person.acs, 155, 272),
       AIM: Math.round(0.45 * scale(person.hs_pct, 16, 38, 60, 98) + 0.55 * scale(person.kd, 0.72, 1.42)),
-      INT: person.intl_maps
+      STG: person.intl_maps
         ? scale(person.intl_rating ?? person.rating, 0.78, 1.24, 62, 96)
         : 60,
       SUP: scale(person.rating, 0.78, 1.28, 62, 94),
@@ -276,7 +276,7 @@
   }
 
   function cardTooltip(person, meta) {
-    const subs = ["FRG", "AIM", "INT", "SUP", "CON", "IGL"]
+    const subs = ["FRG", "AIM", "STG", "SUP", "CON", "IGL"]
       .map((key) => `${key} ${meta.substats[key] ?? "--"}`).join(" · ");
     return `${meta.ovr} OVR (${TIER_LABEL[meta.tier] || ""}) · ${subs}`;
   }
@@ -482,7 +482,7 @@
           row.title = `Fragging (${val}) — ACS & ADR combat output`;
         } else if (key === "AIM") {
           row.title = `Aim (${val}) — Headshot % & K/D efficiency`;
-        } else if (key === "INT") {
+        } else if (key === "STG") {
           row.title = person.intl_maps > 0
             ? `Big Stage / International (${val}) — ${person.intl_rating != null ? `${Number(person.intl_rating).toFixed(2)} rating across ` : ""}${person.intl_maps} Masters/Champions maps`
             : `Big Stage / International (${val}) — No international Masters/Champions maps this season`;
@@ -500,7 +500,7 @@
       }
       return col;
     };
-    stats.append(addStatColumn(["FRG", "AIM", "INT"]), addStatColumn(["SUP", "CON", "IGL"]));
+    stats.append(addStatColumn(["FRG", "AIM", "STG"]), addStatColumn(["SUP", "CON", "IGL"]));
 
     const footer = node("div", "fut-footer");
     const agentsRow = node("div", "fut-footer-agents");
