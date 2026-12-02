@@ -365,11 +365,6 @@ main { width: min(1380px, 94vw); }
 .search-panel { margin-top: 18px; padding: 22px; }
 .site-footer { margin-top: 10px; }
 
-@media (max-width: 980px) {
-  .rankings-layout { grid-template-columns: minmax(0, 1fr); }
-  .ranking-sidebar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .methodology-panel { grid-row: span 2; }
-}
 @media (max-width: 1180px) {
   .rankings-layout { grid-template-columns: minmax(0, 1fr); }
   .ranking-sidebar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -2764,4 +2759,54 @@ img[src$="/vct-images/vlr-vct-emea-2027.png"] {
 @media (max-width: 540px) {
   .home-standings .home-leaders, .home-resources { grid-template-columns: minmax(0, 1fr); }
   .home-intro h1 { font-size: clamp(2.45rem, 11vw, 3.7rem); }
+}
+
+/* UI/UX Polish: display typography, readable micro-copy, and sticky mobile rankings columns */
+.wordmark, .home-intro h1, .sim-hero h1 { font-family: var(--display-font); }
+.home-intro h1, .sim-hero h1 { letter-spacing: -.03em; }
+.eyebrow, .model-badge, .roadmap-source, .site-footer { font-size: 10.5px; }
+:root[data-theme="dark"] :is(.teams-view, .players-view) .power-table th,
+.power-table .power-rank-component,
+.power-table .power-rank-record { font-size: 10.5px; }
+
+@media (max-width: 700px) {
+  .site-nav a { font-size: 10.5px; }
+  .header-note { font-size: 10px; }
+}
+
+@media (max-width: 900px) {
+  .power-table th:first-child,
+  .power-table td:first-child {
+    position: sticky;
+    left: 0;
+    z-index: 2;
+    width: 46px;
+    min-width: 46px;
+    padding-left: 12px;
+    padding-right: 8px;
+  }
+  .power-table th:nth-child(2),
+  .power-table td:nth-child(2) {
+    position: sticky;
+    left: 46px;
+    z-index: 2;
+    box-shadow: 4px 0 10px rgba(0, 0, 0, .28);
+  }
+  .power-table th:first-child,
+  .power-table th:nth-child(2) {
+    z-index: 3;
+    background: var(--panel-raised);
+  }
+  .power-table td:first-child,
+  .power-table td:nth-child(2) {
+    background: var(--panel);
+  }
+  :root[data-theme="dark"] :is(.teams-view, .players-view) .power-table td:first-child,
+  :root[data-theme="dark"] :is(.teams-view, .players-view) .power-table td:nth-child(2) {
+    background: #121212;
+  }
+  :root[data-theme="dark"] :is(.teams-view, .players-view) .power-table tbody tr:hover td:first-child,
+  :root[data-theme="dark"] :is(.teams-view, .players-view) .power-table tbody tr:hover td:nth-child(2) {
+    background: #1d1d1d;
+  }
 }

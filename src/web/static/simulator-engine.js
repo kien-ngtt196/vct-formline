@@ -15,12 +15,17 @@ const ChampionsSim = (() => {
     return output;
   }
 
+  const hasLocal = (sources) => Array.isArray(sources)
+    && sources.some((url) => typeof url === "string" && url.startsWith("/assets/"));
+
   function offers(catalog, role, selected, random = Math.random) {
     const used = new Set(selected.map((player) => player.id));
     const candidates = catalog.players.filter((player) => !used.has(player.id) && player.image.length
       && (role === "Flex" || player.role === role));
+    const localFirst = candidates.filter((player) => player.has_local_image || hasLocal(player.image));
+    const remoteFallback = candidates.filter((player) => !(player.has_local_image || hasLocal(player.image)));
     const result = [];
-    for (const player of shuffle(candidates, random)) {
+    for (const player of [...shuffle(localFirst, random), ...shuffle(remoteFallback, random)]) {
       if (used.has(player.id)) continue;
       used.add(player.id);
       result.push(player);
@@ -32,6 +37,21 @@ const ChampionsSim = (() => {
   const winner = (id) => ({ id, winner: true });
   const loser = (id) => ({ id, winner: false });
   const fixture = (id, title, sides, bestOf = 3) => ({ id, title, sides, bestOf });
+
+  function prioritizeTeams(candidates, random) {
+    const tiers = new Map();
+    for (const team of candidates) {
+      const logoScore = (team.has_local_logo || hasLocal(team.logo)) ? 1 : 0;
+      const rosterLocal = team.local_player_images
+        ?? team.roster.filter((player) => player.has_local_image || hasLocal(player.image)).length;
+      const key = logoScore * 10 + rosterLocal;
+      if (!tiers.has(key)) tiers.set(key, []);
+      tiers.get(key).push(team);
+    }
+    return [...tiers.entries()]
+      .sort((a, b) => b[0] - a[0])
+      .flatMap(([, list]) => shuffle(list, random));
+  }
 
   function create(catalog, draft, userRegion, random = Math.random) {
     const user = {
@@ -45,7 +65,7 @@ const ChampionsSim = (() => {
       const candidates = catalog.teams.filter((team) => team.region === region && team.logo.length
         && team.roster.length === 5 && team.roster.every((player) => player.image.length));
       const chosen = region === userRegion ? [user] : [];
-      for (const team of shuffle(candidates, random)) {
+      for (const team of prioritizeTeams(candidates, random)) {
         if (used.has(team.org)) continue;
         used.add(team.org);
         chosen.push(team);

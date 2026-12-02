@@ -2,10 +2,11 @@ const ChampionsRadar = (() => {
   const size = 100;
   const step = 1600;
   const phaseCount = ChampionsTactics.phases.length;
-  const colors = ["#66e1ea", "#fa857f"];
+  const ATK_COLOR = "#f04b59";
+  const DEF_COLOR = "#22d3a8";
   const offsets = [[-5, 0], [0, -5], [5, 0], [-3, 5], [3, 5]];
   const iconSkip = "M4 5l10 7-10 7z M18 5v14";
-  const iconResult = "M4 19h16M7 15v-4m5 4V8m5 7V5";
+  const iconResult = "M8 3h8v5a4 4 0 0 1-8 0zm0 2H4v2a4 4 0 0 0 4 4m8-6h4v2a4 4 0 0 1-4 4m-4 1v6m-4 3h8";
   const label = (text, className = "") => {
     const element = document.createElement("span");
     element.className = className;
@@ -59,35 +60,45 @@ const ChampionsRadar = (() => {
     const placeOnMap = (element, point) => position(element, orient(point));
     const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const labHud = Boolean(map.replays);
-    const panel = node("section", labHud ? "sim-radar lab-playback" : "sim-radar");
+    const sideClass = (side) => (roundState?.round && side === roundState.round.attack ? "is-attack" : "is-defense");
+    const sideColor = (side) => (roundState?.round && side === roundState.round.attack ? ATK_COLOR : DEF_COLOR);
+    const panel = node("section", labHud ? "sim-radar lab-playback is-vct-hud" : "sim-radar is-vct-hud");
     const heading = node("h3", "", `${map.name} tactical playback`);
     heading.tabIndex = -1;
     const header = node("header", "sim-radar-header");
-    header.append(heading, label("Simulated rounds", "sim-muted"));
+    const headerTitle = node("div", "sim-radar-header-title");
+    headerTitle.append(label("VCT CHAMPIONS · TACTICAL FEED", "sim-broadcast-tag"), heading);
+    header.append(headerTitle);
     const scoreboard = node("div", "sim-radar-scores");
     const center = node("div", "sim-radar-score");
     const score = node("strong");
-    const roundLabel = label("");
+    const roundLabel = label("", "sim-radar-round-label");
+    const phaseBadge = label("", "sim-radar-phase-badge");
+    const scoreTop = node("div", "sim-score-top");
+    scoreTop.append(roundLabel, phaseBadge);
     const clock = label("", "sim-radar-round-clock");
     const spikeStatus = label("", "lab-spike-status");
-    if (labHud) center.append(roundLabel, clock, spikeStatus);
-    else center.append(score, roundLabel, clock);
+    center.append(scoreTop, clock, spikeStatus);
     const teamCards = [];
-    for (const side of order) {
-      const card = node("div", `sim-radar-side sim-radar-side-${order.indexOf(side)}`);
-      const assignment = label("");
-      const buy = label("");
-      const loadout = label("", "sim-radar-loadout");
+    for (const [column, side] of order.entries()) {
+      const card = node("div", `sim-radar-side sim-radar-side-${column}`);
+      const assignment = label("", "sim-side-pill");
+      const buy = label("", "sim-side-buy");
+      const meta = node("div", "sim-side-meta");
+      meta.append(assignment, buy);
+      const teamWrap = node("div", "sim-side-team");
+      teamWrap.append(teamIdentity(teams[side]), meta);
       const teamScore = node("strong", "lab-team-score");
-      card.append(teamIdentity(teams[side]), assignment, buy, ...(labHud ? [teamScore] : [loadout]));
+      card.append(teamWrap, teamScore);
       scoreboard.append(card);
       if (side === order[0]) scoreboard.append(center);
-      teamCards[side] = { assignment, buy, loadout, teamScore };
+      teamCards[side] = { card, assignment, buy, loadout: meta, teamScore };
     }
 
     const body = node("div", "sim-radar-body");
     const commentary = ChampionsCommentary.create({ node, controlIcon });
     const rosterRows = [];
+    const rosterPanels = [];
     if (labHud) for (const [column, side] of order.entries()) {
       const roster = node("aside", `lab-roster lab-roster-${column}`);
       roster.append(node("h4", "", teams[side].name));
@@ -96,15 +107,19 @@ const ChampionsRadar = (() => {
         const row = node("div", "lab-roster-player");
         if (entry.image) addImage(row, entry.image, "lab-roster-portrait", entry.name);
         const info = node("div", "lab-roster-info");
+        const topRow = node("div", "lab-roster-top");
+        const ultRing = label("0", "vct-ult-ring");
         const equipment = label("", "lab-roster-equipment");
         const kit = node("div", "lab-roster-kit");
         const state = label("", "lab-roster-state");
         const name = map.setup ? player.name : entry.image ? entry.name : player.name;
-        info.append(node("strong", "", name), equipment, kit, state);
+        topRow.append(node("strong", "", name), ultRing);
+        info.append(topRow, equipment, kit, state);
         row.append(info);
         roster.append(row);
-        return { row, equipment, kit, state };
+        return { row, ultRing, equipment, kit, state };
       });
+      rosterPanels[side] = roster;
       body.append(roster);
     }
     const board = node("div", "sim-radar-board");
@@ -127,6 +142,8 @@ const ChampionsRadar = (() => {
       return marker;
     }));
     const utility = node("div", "sim-radar-utilities");
+    const killFeed = node("ul", "sim-radar-killfeed");
+    killFeed.setAttribute("aria-hidden", "true");
     const spike = node("span", "sim-radar-spike");
     spike.title = "Planted Spike";
     spike.hidden = true;
@@ -150,7 +167,7 @@ const ChampionsRadar = (() => {
         placeOnMap(siteLabel, point);
         board.append(siteLabel);
       }
-      board.append(utility, ...markers.flat(), spike);
+      board.append(utility, killFeed, ...markers.flat(), spike);
       body.append(board);
     } else {
       body.append(boardStatus);
@@ -158,15 +175,28 @@ const ChampionsRadar = (() => {
     body.append(commentary.panel);
 
     const tools = node("div", "sim-radar-controls");
+    const transport = node("div", "sim-transport-bar");
+    const roundSelect = node("select", "sim-radar-round-select sim-pill-select");
+    roundSelect.setAttribute("aria-label", "Jump to round");
+    map.timeline.forEach((entry, index) => {
+      roundSelect.add(new Option(`R${entry.number} (${order.map((s) => entry.score[s]).join("–")})`, String(index)));
+    });
+    roundSelect.addEventListener("change", () => {
+      setFrame(Number(roundSelect.value) * phaseCount, playing);
+    });
     const timeline = node("input", "sim-radar-timeline");
     timeline.type = "range";
     timeline.min = "0";
     timeline.max = String(map.timeline.length * phaseCount - 1);
     timeline.setAttribute("aria-label", "Round playback timeline");
-    const speed = node("select");
-    speed.setAttribute("aria-label", "Playback speed");
-    for (const rate of [0.5, 1, 2]) speed.append(new Option(`${rate}×`, rate));
-    speed.value = "1";
+    const speedSteps = [0.5, 1, 2];
+    let speedRate = 1;
+    const speedBtn = button("1×", () => {
+      speedRate = speedSteps[(speedSteps.indexOf(speedRate) + 1) % speedSteps.length];
+      speedBtn.textContent = `${speedRate}×`;
+      speedBtn.setAttribute("aria-label", `Playback speed ${speedRate}×`);
+    }, "sim-button sim-pill-btn");
+    speedBtn.title = "Playback speed (1–3)";
     let playing = !reducedMotion;
     let disposed = false;
     let frame = 0;
@@ -177,33 +207,93 @@ const ChampionsRadar = (() => {
     let throws = [];
     let phaseShots = [];
     let phaseCasts = [];
+    let roundKills = [];
+    let roundUltStart = null;
+    let roundEventsAll = [];
+    let lastKillFeedKey = "";
     let roundState;
     let earlierCalls = [];
     let phaseCalls = [];
     let lastProgress = 0;
-    const toggle = button("", () => {
+    function togglePlay() {
       if (!playing && frame === Number(timeline.max)) setFrame(0, false);
       playing = !playing;
       setToggle();
       lastTick = undefined;
       cancelAnimationFrame(animation);
       if (playing) animation = requestAnimationFrame(tick);
-    });
+    }
+    const toggle = button("", togglePlay, "sim-button sim-icon-btn");
     function setToggle() {
       const icon = playing ? "M9 5v14M15 5v14" : "M7 4l13 8-13 8z";
-      const text = playing ? "Pause" : "Play";
-      toggle.replaceChildren(controlIcon(icon), document.createTextNode(text));
+      const labelText = playing ? "Pause" : "Play";
+      toggle.replaceChildren(controlIcon(icon));
+      toggle.setAttribute("aria-label", labelText);
+      toggle.title = `${labelText} (Space)`;
     }
     setToggle();
-    const skipRound = button("Skip round", () => {
+    const prevRound = button("", () => {
+      const prev = Math.max(0, (Math.floor(frame / phaseCount) - 1) * phaseCount);
+      setFrame(prev, playing);
+    }, "sim-button sim-icon-btn", "M20 5l-10 7 10 7z M6 5v14");
+    prevRound.setAttribute("aria-label", "Previous round");
+    prevRound.title = "Previous round (Shift+←)";
+    const skipRound = button("", () => {
       const next = (Math.floor(frame / phaseCount) + 1) * phaseCount;
       if (next > Number(timeline.max)) finish("result");
       else setFrame(next, playing);
-    }, "sim-button", iconSkip);
-    tools.append(toggle, speed, timeline, skipRound);
-    if (live) tools.append(button("Skip map", () => finish("skip"), "sim-button", iconSkip));
-    tools.append(button("Map result", () => finish("result"), "sim-button", iconResult));
-    if (live) tools.append(button("Series result", () => finish("series"), "sim-button", iconResult));
+    }, "sim-button sim-icon-btn", iconSkip);
+    skipRound.setAttribute("aria-label", "Next round");
+    skipRound.title = "Next round (Shift+→)";
+    transport.append(toggle, prevRound, timeline, skipRound, roundSelect, speedBtn);
+    const radarActions = node("div", "sim-radar-actions");
+    if (live) {
+      radarActions.append(button("Skip map", () => finish("skip"), "sim-button sim-ghost", iconSkip));
+      radarActions.append(button("Series result", () => finish("series"), "sim-button sim-cta", iconResult));
+    } else {
+      radarActions.append(button("Map result", () => finish("result"), "sim-button sim-cta", iconResult));
+    }
+    tools.append(transport, radarActions);
+
+    const legend = node("div", "sim-radar-legend");
+    const legendItems = [
+      ["Attack", "atk"],
+      ["Defense", "def"],
+      ["Smoke", "smoke"],
+      ["Recon", "recon"],
+      ["Flash", "flash"],
+      ["Denial", "denial"],
+    ];
+    for (const [text, swatch] of legendItems) {
+      const item = node("span", "sim-radar-legend-item");
+      item.append(node("i", `sim-legend-swatch sim-legend-${swatch}`), document.createTextNode(text));
+      legend.append(item);
+    }
+    legend.append(label("Space play · ←/→ phase · Shift+←/→ round · 1–3 speed", "sim-radar-hotkeys"));
+
+    function onKeyDown(event) {
+      if (disposed || !panel.isConnected || !panel.getClientRects().length) return;
+      const target = event.target;
+      if (target && (["INPUT", "SELECT", "TEXTAREA"].includes(target.tagName) || target.isContentEditable)) return;
+      const openDialogs = [...document.querySelectorAll("dialog[open]")];
+      if (openDialogs.length && !openDialogs.at(-1).contains(panel)) return;
+      const maxFrame = Number(timeline.max);
+      if (event.code === "Space") {
+        event.preventDefault();
+        togglePlay();
+      } else if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+        event.preventDefault();
+        pausePlayback();
+        const delta = (event.key === "ArrowRight" ? 1 : -1) * (event.shiftKey ? phaseCount : 1);
+        setFrame(Math.max(0, Math.min(maxFrame, frame + delta)), false);
+      } else if (event.key === "1" || event.key === "2" || event.key === "3") {
+        speedRate = speedSteps[Number(event.key) - 1];
+        speedBtn.textContent = `${speedRate}×`;
+        speedBtn.setAttribute("aria-label", `Playback speed ${speedRate}×`);
+      }
+    }
+    document.addEventListener("keydown", onKeyDown);
+
     function pausePlayback() {
       playing = false;
       cancelAnimationFrame(animation);
@@ -213,7 +303,7 @@ const ChampionsRadar = (() => {
       pausePlayback();
       setFrame(Number(timeline.value), false);
     });
-    panel.append(header, scoreboard, tools);
+    panel.append(header, scoreboard, tools, legend);
     const inspector = map.replays ? node("details", "sim-radar-inspector") : null;
     const inspectBot = inspector && node("select");
     const inspectTick = inspector && node("input");
@@ -258,8 +348,9 @@ const ChampionsRadar = (() => {
         const buys = ChampionsUtility.buyRound(map.stats, base, rounds.at(-1)?.economy);
         const round = { ...base, buys };
         if (round.number === 13 || round.number > 24) points.forEach((team) => team.fill(round.number > 24 ? 4 : 0));
+        const ultStart = points.map((team) => [...team]);
         const simulation = ChampionsUtility.planRound(map, agents, round, points, planner, offset);
-        rounds.push({ ...simulation, buys, economy: ChampionsUtility.settleRound(round, buys, simulation) });
+        rounds.push({ ...simulation, ultStart, buys, economy: ChampionsUtility.settleRound(round, buys, simulation) });
         for (const { side, killer, victim } of simulation.kills) {
           points[side][killer]++;
           points[1 - side][victim]++;
@@ -295,15 +386,29 @@ const ChampionsRadar = (() => {
       const finished = phase === phaseCount - 1;
       const scores = finished ? round.score : round.before;
       score.textContent = order.map((side) => scores[side]).join("–");
-      roundLabel.textContent = `Round ${round.number} / ${map.timeline.length}`;
+      roundLabel.textContent = `R${round.number} / ${map.timeline.length}`;
+      phaseBadge.textContent = ChampionsTactics.phases[phase];
+      roundSelect.value = String(Math.floor(frame / phaseCount));
       timeline.value = String(frame);
       timeline.setAttribute("aria-valuetext", `Round ${round.number}, ${ChampionsTactics.phases[phase]}`);
       for (const side of order) {
-        const { assignment, buy, loadout, teamScore } = teamCards[side];
+        const { card, assignment, buy, teamScore } = teamCards[side];
+        const isAtk = side === round.attack;
+        card.classList.toggle("is-attack", isAtk);
+        card.classList.toggle("is-defense", !isAtk);
+        if (rosterPanels[side]) {
+          rosterPanels[side].classList.toggle("is-attack", isAtk);
+          rosterPanels[side].classList.toggle("is-defense", !isAtk);
+        }
+        markers[side].forEach((marker) => {
+          marker.classList.toggle("is-attack", isAtk);
+          marker.classList.toggle("is-defense", !isAtk);
+        });
         teamScore.textContent = String(scores[side]);
-        assignment.textContent = side === round.attack ? "Attack" : "Defense";
+        assignment.textContent = isAtk ? "ATK" : "DEF";
+        assignment.title = isAtk ? "Attacking side" : "Defending side";
         const purchase = simulation?.buys[side];
-        buy.textContent = purchase ? `${purchase.label} · ≈${purchase.credits.toLocaleString()} credits/player` : "";
+        buy.textContent = purchase ? `${purchase.label} · ${(purchase.credits / 1000).toFixed(1)}k` : "";
         rosterRows[side]?.forEach(({ equipment, kit }, index) => {
           const gear = purchase?.players[index];
           equipment.replaceChildren();
@@ -317,28 +422,21 @@ const ChampionsRadar = (() => {
             kit.append(img);
           }
           const shield = shieldNames[gear.shield];
-          const balance = (gear.credits - gear.spent).toLocaleString();
+          const balanceNum = gear.credits - gear.spent;
+          const balanceText = balanceNum >= 1000 ? `${(balanceNum / 1000).toFixed(1)}k` : `${balanceNum}`;
           equipment.append(
             loadoutItem(gear.gun.toLowerCase(), gear.gun, gear.gun, "weapon"),
-            loadoutItem(shield ? `shield-${gear.shield}` : null, shield || "Unarmored", shield || "Unarmored", "shield"),
-            loadoutItem("credits", `${balance} cr`, `${balance} credits after purchase`, "credits"),
+            loadoutItem(shield ? `shield-${gear.shield}` : null, "", shield || "Unarmored", "shield"),
+            loadoutItem(null, balanceText, `${balanceNum.toLocaleString()} credits after purchase`, "credits"),
           );
         });
-        loadout.hidden = phase !== 0 || !purchase;
-        if (purchase && phase === 0) {
-          const weapons = new Map();
-          for (const { gun } of purchase.players) weapons.set(gun, (weapons.get(gun) || 0) + 1);
-          const saved = purchase.players.filter(({ carried }) => carried).length;
-          const charges = purchase.players.reduce((total, player) => total + player.carriedCharges, 0);
-          loadout.textContent = [
-            ...Array.from(weapons, ([gun, count]) => `${count}× ${gun}`),
-            saved ? `${saved} saved ${saved === 1 ? "weapon" : "weapons"}` : null,
-            charges ? `${charges} carried utility ${charges === 1 ? "charge" : "charges"}` : null,
-          ].filter(Boolean).join(" · ");
-        }
       }
       phaseShots = (simulation?.shots || []).filter((shot) => shot.phase === phase);
       phaseCasts = (simulation?.events || []).filter((event) => event.phase === phase && !event.setup);
+      roundKills = simulation?.kills || [];
+      roundUltStart = simulation?.ultStart || null;
+      roundEventsAll = simulation?.events || [];
+      lastKillFeedKey = "";
       if (!map.replays && finished && simulation?.ended?.reason === "elimination") {
         phaseShots = [{ ...simulation.shots.at(-1), time: 0 }];
       }
@@ -368,7 +466,7 @@ const ChampionsRadar = (() => {
       throws = [...setup.map((event) => ({ ...event, time: 0, carried: true })), ...carriedSmokes, ...events].map((event) => {
         const { side, kind, landing, color, player, agent, name, area, purpose, delivery, origin } = event;
         const marker = node("span", `sim-radar-utility sim-radar-${kind}`);
-        const outline = colors[order.indexOf(side)];
+        const outline = sideColor(side);
         marker.style.setProperty("--ability-outline", outline);
         marker.append(makeIcon(event));
         utility.append(marker);
@@ -406,12 +504,10 @@ const ChampionsRadar = (() => {
       const timestamp = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
       clock.hidden = phase === 4;
       const planted = phase === 3 && round.planted;
-      clock.textContent = labHud ? timestamp : `${phase === 0 ? "Buy" : planted ? "Spike" : "Round"} ${timestamp}`;
-      if (labHud) {
-        spikeStatus.classList.toggle("is-planted", planted);
-        spikeStatus.textContent = phase === 4 ? "Round complete" : planted ? `Spike planted · ${round.site}`
-          : phase === 0 ? "Buy phase" : "Round clock";
-      }
+      clock.textContent = phase === 4 ? "ROUND OVER" : timestamp;
+      spikeStatus.classList.toggle("is-planted", planted);
+      spikeStatus.hidden = !planted && phase !== 0;
+      spikeStatus.textContent = planted ? `SPIKE PLANTED · ${round.site}` : phase === 0 ? "BUY PHASE" : "";
     }
 
     function place(progress) {
@@ -440,8 +536,42 @@ const ChampionsRadar = (() => {
       }
       showClock(progress);
       showCommentary(progress);
+      const shownKills = roundKills.filter((kill) => kill.phase < roundState.phase
+        || (kill.phase === roundState.phase && progress >= kill.time)).slice(-5);
+      const feedKey = `${roundState.round.number}:${roundState.phase}:${roundState.round.attack}|`
+        + shownKills.map((kill) => `${kill.phase}:${kill.side}:${kill.killer}:${kill.victim}:${kill.weapon || ""}`).join("|");
+      if (feedKey !== lastKillFeedKey) {
+        lastKillFeedKey = feedKey;
+        killFeed.replaceChildren(...shownKills.map((kill) => {
+          const item = node("li", "sim-killfeed-item");
+          const killerSlot = map.stats[kill.side]?.[kill.killer];
+          const victimSlot = map.stats[1 - kill.side]?.[kill.victim];
+          const killerText = killerSlot?.player?.name || `P${kill.killer + 1}`;
+          const victimText = victimSlot?.player?.name || `P${kill.victim + 1}`;
+          const killerName = label(killerText, `sim-killfeed-name ${sideClass(kill.side)}`);
+          const method = node("span", `sim-killfeed-weapon is-${kill.weaponKind || "weapon"}`);
+          if (kill.weaponIcon) {
+            const icon = document.createElement("img");
+            icon.className = "sim-killfeed-icon";
+            icon.src = kill.weaponIcon;
+            icon.alt = "";
+            icon.addEventListener("error", () => icon.remove(), { once: true });
+            method.append(icon);
+          }
+          method.append(label(kill.weapon || "Elim", "sim-killfeed-weapon-name"));
+          if (kill.headshot) {
+            const hs = label("HS", "sim-killfeed-hs");
+            hs.title = "Headshot";
+            method.append(hs);
+          }
+          const victimName = label(victimText, `sim-killfeed-name ${sideClass(1 - kill.side)}`);
+          item.title = `${killerText} eliminated ${victimText} with ${kill.weapon || "weapon"}${kill.headshot ? " (Headshot)" : ""}`;
+          item.append(killerName, method, victimName);
+          return item;
+        }));
+      }
       if (labHud) for (const side of order) {
-        rosterRows[side].forEach(({ row, state }, index) => {
+        rosterRows[side].forEach(({ row, ultRing, state }, index) => {
           const path = paths[side]?.[index];
           const out = path?.priorDeath || (path?.death != null && progress >= path.death);
           const action = path?.track.decisions?.[tick]?.state;
@@ -451,6 +581,16 @@ const ChampionsRadar = (() => {
           state.textContent = out ? "Eliminated" : cast?.name || (action === "Saving rifle" ? action : "");
           row.classList.toggle("is-casting", Boolean(cast && !out));
           state.title = cast && !out ? cast.purpose : "";
+          const ultUsed = roundEventsAll.some((ev) => ev.side === side && ev.index === index
+            && ev.kind === "ultimate" && (ev.phase < roundState.phase || (ev.phase === roundState.phase && ev.time <= progress)));
+          const killsSoFar = roundKills.filter((k) => k.side === side && k.killer === index
+            && (k.phase < roundState.phase || (k.phase === roundState.phase && k.time <= progress))).length;
+          const basePts = Number(roundUltStart?.[side]?.[index] ?? 0);
+          const pts = ultUsed ? 0 : Math.min(7, basePts + killsSoFar);
+          ultRing.style.setProperty("--ult-pct", `${Math.round((pts / 7) * 100)}%`);
+          ultRing.classList.toggle("is-ready", pts >= 7);
+          ultRing.textContent = pts >= 7 ? "★" : String(pts);
+          ultRing.title = pts >= 7 ? "Ultimate ready (7/7)" : `Ultimate ${pts}/7`;
         });
       }
       if (!planner?.ready) return;
@@ -460,6 +600,7 @@ const ChampionsRadar = (() => {
       context.rotate(rotation * Math.PI / 2);
       context.translate(-200, -200);
       for (const side of order) {
+        const sColor = sideColor(side);
         for (const [index, { track, vision, cones, death, priorDeath }] of paths[side].entries()) {
           if (priorDeath || (death != null && progress >= death)) continue;
           const cell = tick;
@@ -472,13 +613,13 @@ const ChampionsRadar = (() => {
           context.moveTo(x, y);
           for (const [rx, ry] of rays) context.lineTo(rx * 4, ry * 4);
           context.closePath();
-          context.fillStyle = blind ? "#efd08e33" : colors[order.indexOf(side)] + "1c";
+          context.fillStyle = blind ? "#efd08e33" : sColor + "1f";
           context.fill();
         }
       }
       for (const { time: at, origin, impact, side } of phaseShots) {
         if (progress < at || progress > at + .12 || progress === 1) continue;
-        context.strokeStyle = colors[order.indexOf(side)];
+        context.strokeStyle = sideColor(side);
         context.globalAlpha = 1 - (progress - at) / .12;
         context.lineWidth = 2;
         context.beginPath();
@@ -492,7 +633,7 @@ const ChampionsRadar = (() => {
         context.setLineDash([4, 3]);
         const { attack, defense } = planner.buyBarriers || ChampionsTactics.buyBarriers[map.name];
         for (const [side, segments] of [[roundState.round.attack, attack], [1 - roundState.round.attack, defense]]) {
-          context.strokeStyle = colors[map.setup || !map.replays ? order.indexOf(side) : Number(side === roundState.round.attack)];
+          context.strokeStyle = sideColor(side);
           for (const [x1, y1, x2, y2] of segments) {
             context.beginPath();
             context.moveTo(x1 * 4, y1 * 4);
@@ -527,7 +668,7 @@ const ChampionsRadar = (() => {
         context.fill();
       }
       for (const side of order) {
-        context.strokeStyle = colors[order.indexOf(side)] + "65";
+        context.strokeStyle = sideColor(side) + "68";
         context.lineWidth = 1.6;
         for (const { marker, track, holds, death, priorDeath, impact } of paths[side]) {
           const eliminated = priorDeath || (death != null && progress >= death);
@@ -561,7 +702,7 @@ const ChampionsRadar = (() => {
       if (disposed) return;
       if (panel.getClientRects().length && (!layout || planner || radar.complete)) {
         lastTick ??= time;
-        playedMs += (time - lastTick) * Number(speed.value);
+        playedMs += (time - lastTick) * speedRate;
         lastTick = time;
         const duration = playbackDuration();
         const end = roundState.ended?.phase === roundState.phase ? roundState.ended.time : null;
@@ -586,6 +727,7 @@ const ChampionsRadar = (() => {
     function dispose() {
       disposed = true;
       cancelAnimationFrame(animation);
+      document.removeEventListener("keydown", onKeyDown);
     }
     render(false);
     if (playing) animation = requestAnimationFrame(tick);

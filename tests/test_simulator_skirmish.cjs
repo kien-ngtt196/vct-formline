@@ -101,6 +101,26 @@ async function verify() {
   assert.ok(exported.rounds.some((round) => round.kills.length));
   assert.ok(exported.rounds.some((round) => round.kills.some((kill) => kill.assist != null)),
     'crossfire and utility assists are recorded in full matches');
+  for (const round of exported.rounds) {
+    for (const kill of round.kills) {
+      assert.ok(kill.weapon && typeof kill.weapon === 'string', 'every kill records a weapon or ability name');
+      assert.ok(['weapon', 'ability', 'ultimate'].includes(kill.weaponKind), 'kill has valid weaponKind');
+      assert.ok(kill.weaponIcon && kill.weaponIcon.startsWith('/vct-images/radar/'), 'kill has icon URL');
+      const diskPath = path.join(project, 'vct_images', kill.weaponIcon.replace('/vct-images/', ''));
+      assert.ok(fs.existsSync(diskPath), `missing kill icon on disk: ${diskPath}`);
+    }
+  }
+  const damageDraft = [['neon', 'raze', 'chamber', 'sova', 'brimstone'], ['jett', 'fade', 'killjoy', 'omen', 'tejo']];
+  const abilityKillsFound = new Set();
+  for (let s = 1; s <= 20 && abilityKillsFound.size === 0; s++) {
+    const sample = await sim.play({ ...trainedOptions, seed: 100 + s, agentCatalog, draft: damageDraft });
+    for (const r of sample.replays) {
+      for (const k of r.kills) {
+        if (k.weaponKind === 'ultimate' || k.weaponKind === 'ability') abilityKillsFound.add(k.weapon);
+      }
+    }
+  }
+  assert.ok(abilityKillsFound.size > 0, 'damaging abilities or ultimates register kills in multi-seed runs');
   const totalEnemyBlinds = exported.rounds.flatMap((r) => r.casts).reduce((s, c) => s + (c.enemiesBlinded || 0), 0);
   const totalAllyBlinds = exported.rounds.flatMap((r) => r.casts).reduce((s, c) => s + (c.alliesBlinded || 0), 0);
   assert.ok(totalAllyBlinds <= totalEnemyBlinds + 2,
@@ -134,6 +154,33 @@ async function verify() {
     assert.equal(match.timeline[0].attack, 1);
   }
   const tournament = vm.runInContext('ChampionsSim', context);
+  const imgCatalog = {
+    regions: ['Americas', 'EMEA', 'Pacific', 'China'],
+    agents: agentCatalog,
+    maps: ['Sunset'],
+    comps: { Sunset: picks.map(agents => ({ agents, uses: 1 })) },
+    players: [
+      { id: 1, role: 'Duelist', skill: 1.2, image: ['https://owcdn.net/img/remote1.png'], has_local_image: false, agents: ['jett'] },
+      { id: 2, role: 'Duelist', skill: 1.0, image: ['/assets/players/local1.png'], has_local_image: true, agents: ['jett'] },
+      { id: 3, role: 'Duelist', skill: 1.0, image: ['/assets/players/local2.png'], has_local_image: true, agents: ['jett'] },
+      { id: 4, role: 'Duelist', skill: 1.0, image: ['/assets/players/local3.png'], has_local_image: true, agents: ['jett'] },
+      { id: 5, role: 'Duelist', skill: 1.0, image: ['/assets/players/local4.png'], has_local_image: true, agents: ['jett'] },
+      { id: 6, role: 'Duelist', skill: 1.0, image: ['/assets/players/local5.png'], has_local_image: true, agents: ['jett'] },
+    ],
+    teams: ['Americas', 'EMEA', 'Pacific', 'China'].flatMap((region, rIdx) => [0, 1, 2, 3, 4].map((slot) => ({
+      id: `t-${region}-${slot}`, org: rIdx * 10 + slot, name: `${region} ${slot}`, region,
+      logo: [slot < 4 ? `/assets/teams/${slot}.png` : `https://owcdn.net/img/t${slot}.png`],
+      has_local_logo: slot < 4,
+      local_player_images: slot < 4 ? 5 : 2,
+      roster: picks[0].map((a, i) => ({ id: rIdx * 100 + slot * 10 + i, name: `P${i}`, agents: [a],
+        image: [slot < 4 ? '/assets/players/p.png' : 'https://owcdn.net/img/p.png'], has_local_image: slot < 4 })),
+    }))),
+  };
+  const prioritizedOffers = tournament.offers(imgCatalog, 'Duelist', []);
+  assert.ok(prioritizedOffers.every((p) => p.has_local_image), 'offers prioritize players with verified local images');
+  const prioritizedRun = tournament.create(imgCatalog, picks[0].map((a, i) => ({ id: 900 + i, role: 'Duelist', agents: [a], image: ['/assets/players/u.png'] })), 'Pacific');
+  assert.ok(Object.values(prioritizedRun.teams).filter((t) => t.id !== tournament.userId).every((t) => t.has_local_logo),
+    'tournament creation prioritizes teams with complete local logos and player portraits');
   const tournamentTeams = picks.map((lineup, side) => ({
     id: `team-${side}`, name: `Team ${side}`,
     roster: lineup.map((agent, index) => ({ name: `Player ${side}-${index}`, agents: [agent], skill: .55 })),

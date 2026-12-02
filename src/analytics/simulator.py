@@ -30,12 +30,29 @@ def territory(title, region):
     return None
 
 
-def _media(local, url):
+def _bundled_assets(subdir):
+    """Map numeric entity IDs to bundled image paths under static/assets/<subdir>."""
+    root = STATIC / "assets" / subdir
+    found = {}
+    if not root.is_dir():
+        return found
+    for entry in sorted(root.iterdir()):
+        if not entry.is_file():
+            continue
+        prefix, sep, _ = entry.name.partition("_")
+        if sep and prefix.isdigit():
+            found.setdefault(int(prefix), f"/assets/{subdir}/{entry.name}")
+    return found
+
+
+def _media(local, url, bundled=None):
     sources = []
-    if local and local.startswith("/assets/"):
-        target = (STATIC / local.lstrip("/")).resolve()
-        if target.is_relative_to(STATIC / "assets") and target.is_file():
-            sources.append(local)
+    for candidate in (local, bundled):
+        if candidate and candidate.startswith("/assets/") and candidate not in sources:
+            target = (STATIC / candidate.lstrip("/")).resolve()
+            if target.is_relative_to(STATIC / "assets") and target.is_file():
+                sources.append(candidate)
+                break
     if url:
         parsed = urlsplit(url)
         supported = parsed.hostname in {"vlr.gg", "www.vlr.gg", "owcdn.net"} or (
@@ -70,6 +87,9 @@ def simulator_catalog(early_match_filter, season_power):
                        COUNT(DISTINCT stats.game_id) AS maps,
                        COUNT(DISTINCT stats.game_id) FILTER (WHERE champions) AS champs_maps,
                        AVG(stats.rating) AS rating, AVG(stats.acs) AS acs,
+                       AVG(stats.headshot_percentage) AS hs_pct,
+                       SUM(stats.kills) AS kills,
+                       SUM(stats.deaths) AS deaths,
                        ARRAY_AGG(stats.agent) AS agents
                 FROM played JOIN player_stats stats ON stats.game_id = played.game_id
                 WHERE stats.player_id IS NOT NULL AND stats.team_id IS NOT NULL
@@ -134,32 +154,41 @@ def simulator_catalog(early_match_filter, season_power):
             if len(comps[map_name]) < 6 and all(agent in catalog for agent in agents):
                 comps[map_name].append({"agents": agents, "uses": count})
 
+    bundled_players = _bundled_assets("players")
+    bundled_teams = _bundled_assets("teams")
     versions = {}
     champ_rosters = defaultdict(list)
-    for year, pid, team_id, maps, champs_maps, rating, acs, picks, name, image, local, team, logo, logo_local in stats:
+    for year, pid, team_id, maps, champs_maps, rating, acs, hs_pct, kills, deaths, picks, name, image, local, team, logo, logo_local in stats:
         role = agent_profile(picks)["role"]
         preferences = Counter(re.sub(r"[^a-z0-9]", "", pick.lower()) for pick in picks if pick)
         power_score = season_power.get((year, pid))
         # Keep 70 power points at the engine's neutral 1.0 strength.
         skill = (round(1 + (power_score - 70) / 100, 4) if power_score is not None
                  else _skill(rating, acs, maps))
-        bundled = f"/assets/players/{pid}_{Path(urlsplit(image or '').path).name}"
+        bundled = bundled_players.get(pid) or f"/assets/players/{pid}_{Path(urlsplit(image or '').path).name}"
+        media = _media(local, image, bundled=bundled)
         player = {
-            "id": pid, "year": year, "name": name, "image": _media(local or bundled, image),
+            "id": pid, "year": year, "name": name, "image": media,
             "team": team, "role": role, "skill": skill, "power_score": power_score,
+            "rating": round(float(rating), 2) if rating is not None else None,
+            "acs": round(float(acs)) if acs is not None else None,
+            "hs_pct": round(float(hs_pct), 1) if hs_pct is not None else None,
+            "kd": round(float(kills) / float(deaths), 2) if kills is not None and deaths else None,
+            "has_local_image": any(src.startswith("/assets/") for src in media),
             "agents": [agent for agent, _ in preferences.most_common() if agent in catalog][:6],
         }
         if role and maps >= 10 and player["image"]:
             versions.setdefault((year, pid), player)
         if champs_maps >= 2:
-            champ_rosters[year, team_id].append((champs_maps, maps, player, _media(logo_local, logo)))
+            team_logo = _media(logo_local, logo, bundled=bundled_teams.get(team_id))
+            champ_rosters[year, team_id].append((champs_maps, maps, player, team_logo))
 
     draft = defaultdict(list)
     for player in versions.values():
         draft[player["year"], player["role"]].append(player)
     draft_pool = [
         player for candidates in draft.values()
-        for player in sorted(candidates, key=lambda p: p["skill"], reverse=True)[:60]
+        for player in sorted(candidates, key=lambda p: (p["has_local_image"], p["skill"]), reverse=True)[:60]
     ]
     teams = []
     for (year, team_id), entries in champ_rosters.items():
@@ -173,11 +202,14 @@ def simulator_catalog(early_match_filter, season_power):
         if not region:
             continue
         roster = [entry[2] for entry in entries[:5]]
-        if not entries[0][3] or not all(player["image"] for player in roster):
+        logo_sources = entries[0][3]
+        if not logo_sources or not all(player["image"] for player in roster):
             continue
         teams.append({
             "id": f"{team_id}-{year}", "org": team_id, "year": year, "name": roster[0]["team"],
-            "region": region.most_common(1)[0][0], "logo": entries[0][3], "roster": roster,
+            "region": region.most_common(1)[0][0], "logo": logo_sources, "roster": roster,
+            "has_local_logo": any(src.startswith("/assets/") for src in logo_sources),
+            "local_player_images": sum(1 for player in roster if player["has_local_image"]),
         })
     if any(len({team["org"] for team in teams if team["region"] == region}) < 4 for region in REGIONS):
         raise ValueError("Four historical Champions teams with complete images per territory are required.")

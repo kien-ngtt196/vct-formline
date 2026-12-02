@@ -1,3 +1,4 @@
+import os
 import unittest
 from unittest.mock import MagicMock, patch
 
@@ -146,6 +147,22 @@ class WebAppTests(unittest.TestCase):
             web_app.clear_caches()
             web_app.team_power_rankings(2026)
             self.assertEqual(mock_compute.call_count, 2)
+
+    def test_index_strips_local_lab_on_vercel_only(self):
+        with patch.dict(os.environ, {"VERCEL": "1"}):
+            status, body, _ = web_app.get_response("/", {})
+        self.assertEqual(status, 200)
+        self.assertNotIn(b"5v5 Lab", body)
+        self.assertNotIn(b"skirmish-workspace", body)
+        self.assertNotIn(b"LOCAL LAB", body)
+
+        env_without_vercel = os.environ.copy()
+        env_without_vercel.pop("VERCEL", None)
+        with patch.dict(os.environ, env_without_vercel, clear=True):
+            status, body, _ = web_app.get_response("/", {})
+        self.assertEqual(status, 200)
+        self.assertIn(b"5v5 Lab", body)
+        self.assertIn(b"skirmish-workspace", body)
 
 
 if __name__ == "__main__":

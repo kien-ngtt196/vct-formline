@@ -3,6 +3,7 @@
   const guideHelp = document.querySelector("#sim-guide-help");
   const model = ChampionsSim;
   const draft = [];
+  const choiceHistory = [];
   let catalog;
   let loading = false;
   let region = "Pacific";
@@ -139,6 +140,7 @@
 
   async function reset() {
     draft.length = 0;
+    choiceHistory.length = 0;
     run = next = selectedReplay = null;
     tab = "Groups";
     await prepareChoices();
@@ -189,20 +191,7 @@
 
   async function prepareChoices(focus = false) {
     const role = model.roles[draft.length];
-    choices = [];
-    if (role) {
-      loadingPanel(`Finding portraits for your ${role.toLowerCase()} options…`);
-      const checked = [...draft];
-      while (choices.length < 5) {
-        const options = model.offers(catalog, role, checked).slice(0, 5 - choices.length);
-        if (!options.length) break;
-        checked.push(...options);
-        const verified = await Promise.all(options.map(async (player) => ({
-          ...player, image: await usableImage(player.image),
-        })));
-        choices.push(...verified.filter((player) => player.image.length));
-      }
-    }
+    choices = role ? model.offers(catalog, role, draft) : [];
     renderDraft(focus);
   }
 
@@ -242,8 +231,11 @@
     const stars = node("span", "sim-stars");
     stars.setAttribute("role", "img");
     stars.setAttribute("aria-label", `Simulator strength: ${rating} out of 5 stars`);
-    stars.title = player.power_score == null ? stars.getAttribute("aria-label")
-      : `Season power: ${player.power_score.toFixed(1)} points · ${rating} out of 5 stars`;
+    const formDetail = [
+      player.acs != null ? `${Math.round(player.acs)} ACS` : null,
+      player.rating != null ? `${Number(player.rating).toFixed(2)} Rating` : null,
+    ].filter(Boolean).join(" · ");
+    stars.title = formDetail ? `${formDetail} · ${rating} out of 5 stars` : stars.getAttribute("aria-label");
     for (let index = 0; index < 5; index++) {
       const star = lineGraphic("0 0 24 24", "m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9z");
       if (index + 0.5 === rating) {
@@ -284,6 +276,15 @@
     return picker;
   }
 
+  function undoPick() {
+    if (!draft.length) return;
+    draft.pop();
+    const role = model.roles[draft.length];
+    const previous = choiceHistory.pop();
+    choices = previous?.length ? previous : (role ? model.offers(catalog, role, draft) : []);
+    renderDraft(true);
+  }
+
   function renderDraft(focus = false) {
     const role = model.roles[draft.length];
     const layout = node("div", "sim-draft");
@@ -298,6 +299,7 @@
       const options = node("div", "sim-options");
       for (const person of choices) {
         const card = button("", () => {
+          choiceHistory.push([...choices]);
           draft.push(person);
           prepareChoices(true);
         }, "sim-option");
@@ -310,47 +312,73 @@
           playerRole.append(roleBadge(person.role));
           label.append(playerRole);
         }
+        const statBadges = [];
+        if (person.acs != null) {
+          statBadges.push({ key: "ACS", value: String(Math.round(person.acs)), title: "Average Combat Score" });
+        }
+        if (person.hs_pct != null) {
+          statBadges.push({
+            key: "HS%",
+            value: `${Math.round(person.hs_pct)}%`,
+            title: `Headshot percentage: ${Number(person.hs_pct).toFixed(1)}%`,
+          });
+        }
+        if (person.rating != null) {
+          statBadges.push({ key: "Rating", value: Number(person.rating).toFixed(2), title: "VLR Rating" });
+        }
+        if (person.kd != null) {
+          statBadges.push({ key: "K/D", value: Number(person.kd).toFixed(2), title: "Kill/Death ratio" });
+        }
+        if (statBadges.length) {
+          const statsRow = node("div", "sim-option-stats");
+          for (const stat of statBadges) {
+            const chip = node("span", "sim-stat-chip");
+            chip.title = stat.title;
+            chip.append(node("span", "sim-stat-key", stat.key), node("strong", "sim-stat-val", stat.value));
+            statsRow.append(chip);
+          }
+          label.append(statsRow);
+        }
+        const topAgents = (person.agents || []).filter((id) => catalog.agents?.[id]?.image).slice(0, 3);
+        if (topAgents.length) {
+          const agentsRow = node("div", "sim-option-agents");
+          for (const id of topAgents) {
+            const agent = catalog.agents[id];
+            const wrap = node("span");
+            wrap.title = agent.name;
+            addImage(wrap, agent.image, "agent-portrait", agent.name);
+            agentsRow.append(wrap);
+          }
+          label.append(agentsRow);
+        }
         label.append(draftStars(person));
         card.append(label);
         options.append(card);
       }
       main.append(options);
-      if (!choices.length) main.append(node("p", "sim-muted", "No portraits could be loaded for this slot."));
+      if (!choices.length) main.append(node("p", "sim-muted", "No options available for this slot."));
       if (role === "Flex") main.append(node("p", "sim-muted", "Any player role can fill the flex slot."));
     } else {
       main.append(regionPicker(), button("Start tournament", start, "sim-button sim-primary"));
     }
-    if (draft.length || !choices.length && role) main.append(button("Restart draft", reset, "sim-button sim-subtle"));
+    if (draft.length || (!choices.length && role)) {
+      const actions = node("div", "sim-draft-actions");
+      if (draft.length) {
+        actions.append(button("Undo last pick", undoPick, "sim-button", "M9 14L4 9l5-5 M4 9h10.5a5.5 5.5 0 0 1 0 11H11"));
+      }
+      actions.append(button("Restart draft", reset, "sim-button sim-ghost"));
+      main.append(actions);
+    }
     layout.append(lineup, main);
     root.replaceChildren(layout);
     if (focus) heading.focus({ preventScroll: true });
   }
 
   async function start() {
-    loadingPanel("Drawing opponents and checking their logos and portraits…");
+    loadingPanel("Drawing bracket and simulating group stage with trained bots…");
     try {
-      let candidates = catalog.teams;
-      while (true) {
-        run = model.create({ ...catalog, teams: candidates }, draft, region);
-        const opponents = Object.values(run.teams).filter((team) => team.id !== model.userId);
-        const rejected = new Set();
-        await Promise.all(opponents.map(async (team) => {
-          const [logo, ...portraits] = await Promise.all([
-            usableImage(team.logo), ...team.roster.map((player) => usableImage(player.image)),
-          ]);
-          if (!logo.length || portraits.some((image) => !image.length)) {
-            rejected.add(team.id);
-          } else {
-            run.teams[team.id] = {
-              ...team, logo, roster: team.roster.map((player, index) => ({ ...player, image: portraits[index] })),
-            };
-          }
-        }));
-        if (!rejected.size) break;
-        candidates = candidates.filter((team) => !rejected.has(team.id));
-      }
+      run = model.create(catalog, draft, region);
       groupName = run.groups.find((group) => group.teams.includes(model.userId)).name;
-      loadingPanel("Simulating the group stage with trained bots…");
       next = await model.advanceTactical(catalog, run, simulateTournamentMap);
       renderRun();
     } catch (error) {
@@ -401,7 +429,7 @@
       node("p", "sim-muted", `Your series record ${userRecord}`));
     progress.append(status);
     if (next && !playing) progress.append(button("Play next series", playNext, "sim-button sim-primary"));
-    if (!playing) progress.append(button("New draft", reset, "sim-button sim-subtle"));
+    if (!playing) progress.append(button("New draft", reset, "sim-button sim-ghost"));
 
     const nav = node("nav", "sim-tabs");
     nav.setAttribute("aria-label", "Simulator views");
@@ -492,8 +520,8 @@
     const player = node("div");
     player.append(node("p", "eyebrow", "Finals MVP"), identity(mvp.player, `${mvp.kills}/${mvp.deaths}/${mvp.assists} K/D/A · ${mvp.rating.toFixed(2)} rating · ${Math.round(mvp.acs)} ACS`));
     const label = result.winner === model.userId ? "View champions" : "View tournament result";
-    banner.append(title, player, button(label, () => showChampions(false), "sim-button", buttonIcons["View champions"]),
-      button("Team stats", () => { tab = "Team stats"; renderRun(); }));
+    banner.append(title, player, button(label, () => showChampions(false), "sim-button sim-cta", buttonIcons["View champions"]),
+      button("Team stats", () => { tab = "Team stats"; renderRun(); }, "sim-button sim-ghost"));
     return banner;
   }
 
@@ -933,7 +961,7 @@
   const lab = document.querySelector("#skirmish-workspace");
   let labMounted = false;
   function openLab() {
-    if (labMounted) return;
+    if (!lab || labMounted) return;
     mountLab();
     labMounted = true;
   }

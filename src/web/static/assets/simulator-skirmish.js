@@ -70,6 +70,7 @@ const SkirmishSim = (() => {
       })) : map.replays.at(-1)?.economy;
       round.buys = ChampionsUtility.buyRound(map.stats, round, previous);
       if (number === 13 || number > 24) points.forEach((team) => team.fill(number > 24 ? 4 : 0));
+      const ultStart = points.map((team) => [...team]);
       const replay = ChampionsUtility.planRound(map, roles, round, points, terrain, offset);
       round.winner = replay.ended.winner;
       round.planted = replay.planted;
@@ -78,7 +79,7 @@ const SkirmishSim = (() => {
       map.rounds[round.winner]++;
       round.score = [...map.rounds];
       map.timeline.push(round);
-      map.replays.push({ ...replay, buys: round.buys, economy: ChampionsUtility.settleRound(round, round.buys, replay) });
+      map.replays.push({ ...replay, ultStart, buys: round.buys, economy: ChampionsUtility.settleRound(round, round.buys, replay) });
       for (const { side, killer, victim } of replay.kills) {
         map.stats[side][killer].kills++;
         map.stats[1 - side][victim].deaths++;

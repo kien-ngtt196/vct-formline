@@ -30,7 +30,15 @@ const ChampionsUtility = (() => {
   const category = new Map(Object.entries(groups).flatMap(([kind, names]) => names.map((name) => [name, kind])));
   const openingUltimates = new Set(["Run it Back", "Rolling Thunder", "Nightfall", "Cosmic Divide",
     "Viper's Pit", "Lockdown", "Reckoning", "Convergent Paths", "DIMENSIONAL DRIFT", "Steel Garden",
-    "Bassquake", "NULL/cmd", "Seekers", "Showstopper", "Armageddon", "Overdrive", "Suspension"]);
+    "Bassquake", "NULL/cmd", "Seekers", "Showstopper", "Armageddon", "Overdrive", "Suspension",
+    "Tour De Force", "Blade Storm", "Hunter's Fury", "Orbital Strike", "Annihilation", "Kill Contract"]);
+  const weaponUltimates = new Set(["Overdrive", "Tour De Force", "Blade Storm", "Kill Contract"]);
+  const lethalUltimates = new Set(["Showstopper", "Hunter's Fury", "Orbital Strike", "Armageddon", "Annihilation"]);
+  const damageAbilities = new Set([
+    "Paint Shells", "Boom Bot", "Shock Bolt", "Incendiary", "Snake Bite", "Nanoswarm",
+    "Aftershock", "Guided Salvo", "Mosh Pit", "FRAG/ment", "Hot Hands", "Blaze", "Razorvine", "M-pulse",
+  ]);
+  const weaponAbility = new Set(["Headhunter"]);
   const stationary = new Set(["Sky Smoke", "Nebula", "Ruse", "Waveform", "Guided Salvo",
     "Barrier Orb", "Barrier Mesh", "Gravity Well", "Nova Pulse", "Arc Rose", "Spycam", "Nanoswarm"]);
   const guided = new Set(["Guiding Light", "Trailblazer", "Owl Drone", "Stealth Drone", "Prowler", "Boom Bot", "Wingman", "FAKEOUT"]);
@@ -47,11 +55,11 @@ const ChampionsUtility = (() => {
     "Barrier Orb": 400, "Slow Orb": 200, Trailblazer: 300, "Guiding Light": 250,
     "Owl Drone": 400, "Shock Bolt": 150, "Stealth Drone": 400, "Special Delivery": 200,
     "Guided Salvo": 150, Chokehold: 200, "Snake Bite": 300, "Poison Cloud": 200, Razorvine: 150,
-    Shear: 200, FAKEOUT: 100, BLINDSIDE: 250, GATECRASH: 150,
+    Shear: 200, FAKEOUT: 100, BLINDSIDE: 250, GATECRASH: 150, Headhunter: 100,
   };
   const extraCharges = {
     "Dark Cover": 2, "Sky Smoke": 3, Nebula: 2, Ruse: 2, Waveform: 2, Nanoswarm: 2, Trapwire: 2,
-    "Cyber Cage": 2, "Blast Pack": 2, "Shock Bolt": 2, "Guiding Light": 2, "FLASH/drive": 2,
+    "Cyber Cage": 2, "Blast Pack": 2, "Shock Bolt": 2, "Guiding Light": 2, "FLASH/drive": 2, Headhunter: 4,
   };
   const freeFirst = new Set(["Dark Cover", "Sky Smoke", "Nebula", "Ruse", "Waveform", "Curveball", "Guiding Light"]);
   const recharge = { "Dark Cover": 40, "Recon Bolt": 50, Haunt: 50 };
@@ -69,10 +77,19 @@ const ChampionsUtility = (() => {
     "Barrier Orb", "Barrier Mesh", "Incendiary", "Snake Bite", "Hot Hands", "Mosh Pit", "FRAG/ment",
     "Aftershock", "Paint Shells", "Slow Orb", "Razorvine", "Stim Beacon"]);
   const buyLimits = { Pistol: 4, Eco: 3, "Half-buy": 6, "Force buy": 7, Bonus: 7, "Full buy": 13, "Overtime buy": 13 };
-  const gunPrices = { Classic: 0, Ghost: 500, Sheriff: 800, Stinger: 1100, Spectre: 1600,
-    Bulldog: 2050, Phantom: 2900, Vandal: 2900 };
+  const gunPrices = {
+    Classic: 0, Shorty: 300, Frenzy: 450, Ghost: 500, Sheriff: 800,
+    Marshal: 950, Stinger: 1100, Spectre: 1600, Judge: 1850,
+    Bulldog: 2050, Guardian: 2250, Outlaw: 2400,
+    Phantom: 2900, Vandal: 2900, Odin: 3200, Operator: 4700,
+  };
   const shieldPrices = { none: 0, light: 400, regen: 650, heavy: 1000 };
   const isRifle = (gun) => gun === "Vandal" || gun === "Phantom";
+  const sniperAgents = new Set(["jett", "chamber", "raze", "neon", "yoru"]);
+  const odinAgents = new Set(["sova", "fade", "cypher", "killjoy"]);
+  const closeAgents = new Set(["viper", "omen", "brimstone", "jett", "chamber", "raze"]);
+  const precisionWeapons = new Set(["Vandal", "Phantom", "Sheriff", "Guardian", "Ghost", "Marshal",
+    "Outlaw", "Headhunter", "Blade Storm", "Tour De Force"]);
   const signatureAbility = ({ name, slot }) => (slot === "Ability2" && !Object.hasOwn(prices, name))
     || freeFirst.has(name);
   const roundReset = (number) => number === 1 || number === 13 || number > 24;
@@ -83,36 +100,59 @@ const ChampionsUtility = (() => {
     return stats.map((team, side) => {
       const saved = roundReset(round.number) ? null : previous?.[side];
       const bonus = [3, 15].includes(round.number) && saved?.players.filter(({ gun }) => gun === "Spectre").length >= 3;
+      let opCount = 0;
       const players = team.map(({ agent }, index) => {
         const prior = saved?.players[index];
         const credits = prior?.credits ?? (overtime ? 5000 : 800);
         const savedGun = prior?.gun || "Classic";
         const pickRifle = (round.number + index + side) % 3 ? "Vandal" : "Phantom";
         let choice = "Classic";
-        if (pistol && (index + side) % 5 < 3) choice = "Ghost";
-        else if (overtime || (!bonus && (credits >= 3900 || isRifle(savedGun)))) choice = pickRifle;
-        else if (bonus && !isRifle(savedGun)) choice = credits >= 2000 ? "Spectre" : "Classic";
+        if (pistol) {
+          const slot = (index + side) % 5;
+          if (slot === 0) choice = "Ghost";
+          else if (slot === 1) choice = closeAgents.has(agent) && round.number % 2 === 1 ? "Shorty" : "Ghost";
+          else if (slot === 2) choice = (round.number + index) % 2 === 0 ? "Frenzy" : "Ghost";
+          else if (slot === 3 && credits >= 800 && (round.number + side) % 3 === 0) choice = "Sheriff";
+        } else if (overtime) {
+          choice = pickRifle;
+        } else if (!bonus && (credits >= 3900 || isRifle(savedGun) || savedGun === "Operator" || savedGun === "Odin")) {
+          if (!opCount && credits >= 5700 && sniperAgents.has(agent) && (side !== round.attack || (round.number + side) % 3 === 0)) {
+            choice = "Operator";
+          } else if (credits >= 4600 && side !== round.attack && odinAgents.has(agent) && (round.number + index) % 5 === 0) {
+            choice = "Odin";
+          } else {
+            choice = pickRifle;
+          }
+        } else if (bonus && !isRifle(savedGun)) {
+          choice = credits >= 3400 && (round.number + index) % 4 === 0 ? "Outlaw" : credits >= 2000 ? "Spectre" : "Classic";
+        } else if (credits >= 3600 && (round.number + index) % 3 === 0) choice = "Outlaw";
+        else if (credits >= 3450 && (round.number + index) % 3 === 1) choice = "Guardian";
         else if (credits >= 3250) choice = "Bulldog";
+        else if (credits >= 2950 && closeAgents.has(agent) && (round.number + index) % 4 === 0) choice = "Judge";
         else if (credits >= 2700) choice = "Spectre";
         else if (credits >= 2250) choice = "Stinger";
+        else if (credits >= 2050 && sniperAgents.has(agent) && (round.number + index) % 2 === 0) choice = "Marshal";
         else if (credits >= 1800) choice = "Sheriff";
+        else if (credits >= 1200 && closeAgents.has(agent) && (round.number + index) % 4 === 0) choice = "Shorty";
         const gun = gunPrices[savedGun] >= gunPrices[choice] ? savedGun : choice;
+        if (gun === "Operator") opCount++;
         const weaponCost = gun === savedGun ? 0 : gunPrices[gun];
         const afterWeapon = credits - weaponCost;
-        const wantedShield = isRifle(gun) && afterWeapon >= 1350 ? "heavy"
-          : isRifle(gun) && afterWeapon >= 650 ? "regen"
+        const mainBuy = gunPrices[gun] >= 2250;
+        const wantedShield = mainBuy && afterWeapon >= 1350 ? "heavy"
+          : mainBuy && afterWeapon >= 650 ? "regen"
             : gunPrices[gun] >= 1100 && afterWeapon >= 400 ? "light" : "none";
         const savedShield = prior?.shield || "none";
         const shield = shieldPrices[savedShield] >= shieldPrices[wantedShield] ? savedShield : wantedShield;
         const armorCost = shield === savedShield ? 0 : shieldPrices[shield];
-        const cap = isRifle(gun) ? 1100 : pistol ? 550 : gunPrices[gun] >= 1100 ? 650 : 350;
+        const cap = mainBuy ? 1100 : pistol ? 550 : gunPrices[gun] >= 1100 ? 650 : 350;
         const budget = Math.min(afterWeapon - armorCost, cap);
         const charges = { ...prior?.charges };
         const carriedCharges = Object.values(charges).reduce((total, count) => total + count, 0);
         let utilityCost = 0;
         for (const ability of ChampionsAbilityCatalog[agent] || []) {
           const { name } = ability;
-          if (!category.has(name) || ability.slot === "Ultimate") continue;
+          if ((!category.has(name) && !weaponAbility.has(name)) || ability.slot === "Ultimate") continue;
           const signature = signatureAbility(ability);
           const cost = prices[name] ?? (signature ? 0 : 200);
           let count = Math.max(charges[name] || 0, Number(signature));
@@ -123,10 +163,18 @@ const ChampionsUtility = (() => {
           }
           charges[name] = count;
         }
-        return { credits, gun, shield, carried: gun === savedGun && gun !== "Classic", carriedCharges,
-          charges, spent: weaponCost + armorCost + utilityCost };
+        let spent = weaponCost + armorCost + utilityCost;
+        let sidearm = (!pistol && prior?.sidearm === "Shorty") ? "Shorty" : "Classic";
+        if (!pistol && sidearm !== "Shorty"
+          && (["Operator", "Outlaw", "Marshal"].includes(gun) || (closeAgents.has(agent) && (round.number + index) % 3 === 0))
+          && credits - spent >= 600) {
+          sidearm = "Shorty";
+          spent += 300;
+        }
+        return { gun, sidearm, credits, shield, carried: gun === savedGun && gun !== "Classic", carriedCharges,
+          charges, spent };
       });
-      const label = pistol ? "Pistol" : overtime ? "Overtime buy" : players.every(({ gun }) => isRifle(gun)) ? "Full buy"
+      const label = pistol ? "Pistol" : overtime ? "Overtime buy" : players.every(({ gun }) => gunPrices[gun] >= 2250) ? "Full buy"
         : bonus ? "Bonus" : players.some(({ gun }) => gunPrices[gun] >= 1600) ? "Force buy"
           : players.some(({ gun }) => gunPrices[gun] >= 800) ? "Half-buy" : "Eco";
       const credits = Math.round(players.reduce((total, player) => total + player.credits, 0) / players.length);
@@ -146,8 +194,8 @@ const ChampionsUtility = (() => {
         const reward = !losses ? 3000 : savedOnLoss ? 1000 : [1900, 2400, 2900][Math.min(losses, 3) - 1];
         const plant = replay.planted && side === round.attack ? 300 : 0;
         return { credits: Math.min(9000, player.credits - player.spent + reward + kills * 200 + plant),
-          gun: survived ? player.gun : "Classic", shield: survived ? player.shield : "none",
-          charges: replay.unusedCharges[side][index] };
+          gun: survived ? player.gun : "Classic", sidearm: survived ? player.sidearm : "Classic",
+          shield: survived ? player.shield : "none", charges: replay.unusedCharges[side][index] };
       });
       return { losses, players };
     });
@@ -176,10 +224,41 @@ const ChampionsUtility = (() => {
     const round = { ...original, kills: [] };
     const shots = [];
     const misses = new Set();
+    const abilityKills = new Map();
     let defuse;
     const spike = terrain.snap(ChampionsTactics.spikePosition(lane, round));
     const living = (side, index) => !round.kills.some((kill) => kill.side !== side && kill.victim === index);
     const roundEvents = [];
+    const activeWeaponUlt = (side, index) => roundEvents.findLast((ev) => ev.side === side
+      && ev.index === index && weaponUltimates.has(ev.name));
+    function weaponMeta(side, killer, gun, gap, origin, impact, victim) {
+      const sidearm = round.buys[side].players[killer].sidearm;
+      const agent = lines[side][killer].agent;
+      const ult = activeWeaponUlt(side, killer);
+      let weapon = gun;
+      let weaponKind = "weapon";
+      let weaponIcon = `/vct-images/radar/loadout/${gun.toLowerCase()}.png`;
+      if (ult) {
+        weapon = ult.name;
+        weaponKind = "ultimate";
+        weaponIcon = iconUrl(ult.agent, ult.name);
+      } else if (agent === "chamber" && (unusedCharges[side][killer].Headhunter || 0) > 0
+        && (gun === "Classic" || gun === "Shorty" || ((gun === "Operator" || gun === "Marshal") && gap <= 12 * scale)
+          || (round.number % 3 === 0 && gap >= 12 * scale))) {
+        unusedCharges[side][killer].Headhunter--;
+        weapon = "Headhunter";
+        weaponKind = "ability";
+        weaponIcon = iconUrl("chamber", "Headhunter");
+      } else if (sidearm === "Shorty" && gap <= 4.8 * scale) {
+        weapon = "Shorty";
+        weaponKind = "weapon";
+        weaponIcon = "/vct-images/radar/loadout/shorty.png";
+      }
+      const hsThreshold = ["Vandal", "Guardian", "Sheriff", "Headhunter", "Blade Storm"].includes(weapon) ? 6 : 4;
+      const hsRoll = (Math.round(origin[0] * 7 + impact[1] * 11) + killer * 3 + victim + round.number) % 10;
+      const headshot = precisionWeapons.has(weapon) && hsRoll < hsThreshold;
+      return { weapon, weaponKind, weaponIcon, headshot };
+    }
     function resolveContact(phase, time, positions, canShoot, context = {}) {
       const seconds = context.seconds ?? ChampionsSmokes.now(round, phase, time);
       const secondsLeft = context.secondsLeft ?? (1 - time) * ChampionsTactics.phaseDuration(round, phase);
@@ -215,6 +294,43 @@ const ChampionsUtility = (() => {
       const cooldown = round.skirmish ? (tradeWindow ? .016 : .032) : .04;
       if (last?.phase === phase && time - last.time < cooldown) return;
       const winnerAlone = !round.skirmish && round.kills.filter(({ side }) => side !== round.winner).length === 4;
+      if (round.skirmish && phase > 0) {
+        for (const ev of roundEvents) {
+          if (ev.phase !== phase) continue;
+          const isUltDamage = lethalUltimates.has(ev.name);
+          const isBasicDamage = damageAbilities.has(ev.name) || ev.name === "TURRET";
+          if (!isUltDamage && !isBasicDamage) continue;
+          if (winnerAlone && ev.side !== round.winner) continue;
+          const castSeconds = ChampionsSmokes.now(round, ev.phase, ev.time);
+          if (seconds < castSeconds || seconds - castSeconds > 4.5) continue;
+          const maxHits = isUltDamage ? 3 : 2;
+          if ((abilityKills.get(ev) || 0) >= maxHits) continue;
+          const hitRadius = (isUltDamage ? 7.5 : 4.5) * scale;
+          const piercesWalls = ["Hunter's Fury", "Orbital Strike", "Armageddon"].includes(ev.name);
+          const victim = positions[1 - ev.side].findIndex((pt, idx) => living(1 - ev.side, idx)
+            && Math.hypot(ev.landing[0] - pt[0], ev.landing[1] - pt[1]) <= hitRadius
+            && (piercesWalls || terrain.clear(ev.landing, pt)));
+          if (victim < 0) continue;
+          abilityKills.set(ev, (abilityKills.get(ev) || 0) + 1);
+          const impact = positions[1 - ev.side][victim];
+          const shot = {
+            side: ev.side, killer: ev.index, victim, assist: null, phase, time,
+            origin: ev.landing, impact,
+            weapon: ev.name, weaponKind: isUltDamage ? "ultimate" : "ability",
+            weaponIcon: iconUrl(ev.agent, ev.name), headshot: false,
+          };
+          shots.push(shot);
+          round.kills.push({
+            ...shot,
+            text: `${lines[ev.side][ev.index].player.name} eliminated ${lines[1 - ev.side][victim].player.name} (${ev.name})`,
+          });
+          if (round.kills.filter((kill) => kill.side === ev.side).length === 5
+            && (ev.side === round.attack || phase < 3 || !round.planted)) {
+            round.ended = { phase, time, reason: "elimination", winner: ev.side };
+          }
+          return shot;
+        }
+      }
       const shootable = [0, 1].map((s) => Array.from({ length: 5 }, (_, k) =>
         Array.from({ length: 5 }, (_, v) => canShoot(s, k, v))));
       let best;
@@ -232,17 +348,27 @@ const ChampionsUtility = (() => {
             const gap = Math.hypot(origin[0] - impact[0], origin[1] - impact[1]);
             const gun = round.buys[side].players[killer].gun;
             const shield = round.buys[side].players[killer].shield;
+            const ult = activeWeaponUlt(side, killer);
             let firepower = 0;
             let tactical = 0;
             let crossfireAlly = null;
             if (round.skirmish) {
-              if (isRifle(gun)) firepower = 3.2;
+              if (ult) firepower = ult.name === "Tour De Force" ? 4.0 : 3.5;
+              else if (gun === "Operator") firepower = gap >= 12 * scale ? 4.0 : 1.0;
+              else if (gun === "Odin") firepower = gap <= 20 * scale ? 3.5 : 2.1;
+              else if (isRifle(gun)) firepower = 3.2;
+              else if (gun === "Outlaw") firepower = gap >= 10 * scale ? 2.9 : 1.1;
+              else if (gun === "Guardian") firepower = gap >= 12 * scale ? 2.8 : 2.0;
               else if (gun === "Bulldog") firepower = 2.2;
+              else if (gun === "Judge") firepower = gap <= 8 * scale ? 3.4 : -1.4;
               else if (gun === "Spectre" || gun === "Stinger") {
                 firepower = gap <= 12 * scale ? 2.6 : gap <= 20 * scale ? .6 : -1.2;
-              } else if (gun === "Sheriff") firepower = 1.6 + (skill - .5) * 2;
-              else if (gun === "Ghost") firepower = gap <= 16 * scale ? 1.1 : .2;
-              else firepower = gap <= 8 * scale ? .4 : -.4;
+              } else if (gun === "Marshal") firepower = gap >= 14 * scale ? 2.2 + (skill - .5) * 1.5 : .4;
+              else if (gun === "Sheriff") firepower = 1.6 + (skill - .5) * 2;
+              else if (gun === "Frenzy" || gun === "Ghost") firepower = gap <= 16 * scale ? 1.1 : .2;
+              else if (gun === "Shorty" || round.buys[side].players[killer].sidearm === "Shorty") {
+                firepower = gap <= 5.5 * scale ? 2.1 : -.6;
+              } else firepower = gap <= 8 * scale ? .4 : -.4;
               firepower += shieldPrices[shield] / 500;
 
               const executingBehindUtility = side === round.attack && phase === 2
@@ -272,12 +398,12 @@ const ChampionsUtility = (() => {
             const reaction = round.skirmish ? round.skirmish.random() * 5.5 : 0;
             const cost = gap - skill * 8 - firepower + tactical + reaction + (round.skirmish || side === round.winner ? 0 : 1);
             if (best && cost >= best.cost) continue;
-            best = { side, killer, victim, origin, impact, cost, miss, key, crossfireAlly };
+            best = { side, killer, victim, origin, impact, gap, gun, cost, miss, key, crossfireAlly };
           }
         }
       }
       if (!best) return;
-      const { side, killer, victim, origin, impact, miss, key, crossfireAlly } = best;
+      const { side, killer, victim, origin, impact, gap, gun, miss, key, crossfireAlly } = best;
       let assist = crossfireAlly;
       if (round.skirmish && assist == null) {
         const helper = roundEvents.findLast((ev) => ev.side === side && ev.index !== killer
@@ -286,12 +412,18 @@ const ChampionsUtility = (() => {
           && Math.hypot(ev.landing[0] - impact[0], ev.landing[1] - impact[1]) <= 18 * scale);
         if (helper) assist = helper.index;
       }
-      const shot = { side, killer, victim, assist, phase, time, origin, impact };
+      const meta = miss ? {
+        weapon: gun,
+        weaponKind: "weapon",
+        weaponIcon: `/vct-images/radar/loadout/${gun.toLowerCase()}.png`,
+        headshot: false,
+      } : weaponMeta(side, killer, gun, gap, origin, impact, victim);
+      const shot = { side, killer, victim, assist, phase, time, origin, impact, ...meta };
       shots.push(shot);
       if (miss) misses.add(key);
       else {
         round.kills.push({ ...shot,
-          text: `${lines[side][killer].player.name} eliminated ${lines[1 - side][victim].player.name}` });
+          text: `${lines[side][killer].player.name} eliminated ${lines[1 - side][victim].player.name} (${meta.weapon})` });
         if (round.kills.filter((kill) => kill.side === side).length === 5
           && (side === round.attack || phase < 3 || !round.planted)) {
           round.ended = { phase, time, reason: "elimination", winner: side };
@@ -375,7 +507,8 @@ const ChampionsUtility = (() => {
             if (placement === "entry edge") destination = insideEntry;
             if (placement === "connector") destination = link;
           }
-          if (round.skirmish && phase >= 1 && !smoke && ["denial", "disrupt", "clear", "barrier"].includes(kind)) {
+          if (round.skirmish && phase >= 1 && !smoke
+            && (["denial", "disrupt", "clear", "barrier"].includes(kind) || lethalUltimates.has(name))) {
             const threat = movement.latestThreatNear?.(side, destination, 14 * scale, seconds);
             if (threat && Math.hypot(threat[0] - origin[0], threat[1] - origin[1]) / scale <= (ranges[name] ?? 32)) {
               destination = threat;
@@ -565,6 +698,7 @@ const ChampionsUtility = (() => {
     d(2, .22, kinds("denial", "disrupt", "barrier"), main, `${round.site} main`);
     a(2, .30, kinds("flash", "disrupt", "support"), insideEntry, "just beyond the entry choke", roles[attack].support);
     a(2, .34, kinds("denial", "disrupt"), back, backName);
+    if (round.number > 4) a(2, .33, kinds("ultimate"), target, `${round.site} site`, roles[attack].lead);
     a(2, .37, kinds("entry"), target, `${round.site} site`, roles[attack].lead);
     d(2, .42, kinds("flash", "disrupt", "denial"), link, linkName);
     if (round.number > 4) a(2, .45, kinds("ultimate"), target, `${round.site} site`);

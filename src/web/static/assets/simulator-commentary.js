@@ -106,15 +106,18 @@ const ChampionsCommentary = (() => {
       if (kill.phase !== phase) continue;
       const killer = first(player(kill.side, kill.killer));
       const victim = player(enemy, kill.victim);
+      const weapon = kill.weapon;
+      const featured = weapon && (kill.weaponKind !== "weapon" || ["Operator", "Shorty", "Judge", "Odin", "Sheriff"].includes(weapon));
+      const withWeapon = weapon ? ` with ${weapon}` : "";
       const last = already === 2 ? player(enemy, [...alive[enemy]][0]) : null;
       const left = alive[kill.side].size;
       const opening = alive[0].size + alive[1].size === 9;
-      const call = count === 5 ? `${killer} takes all five. That’s the ace!`
-        : last && left ? `${killer} drops ${victim}. It’s all on ${last} in a one-versus-${left} now.`
-          : trade ? `${killer} trades it back, taking down ${victim}.`
-            : count > 1 ? `${killer} finds ${victim}. That’s ${count} this round.`
-              : opening ? `${killer} opens the round with the pick on ${victim}.`
-                : vary(round, [`${killer} takes down ${victim}.`, `${victim} falls to ${killer}.`]);
+      const call = count === 5 ? `${killer} takes all five${featured ? withWeapon : ""}. That’s the ace!`
+        : last && left ? `${killer} drops ${victim}${featured ? withWeapon : ""}. It’s all on ${last} in a one-versus-${left} now.`
+          : trade ? `${killer} trades it back${featured ? withWeapon : ""}, taking down ${victim}.`
+            : count > 1 ? `${killer} finds ${victim}${featured ? withWeapon : ""}. That’s ${count} this round.`
+              : opening ? `${killer} opens the round with the pick on ${victim}${withWeapon}.`
+                : vary(round, [`${killer} takes down ${victim}${withWeapon}.`, `${victim} falls to ${killer}${withWeapon}.`]);
       add(kill.time, call);
     }
 
