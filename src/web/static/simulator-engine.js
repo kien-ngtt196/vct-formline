@@ -269,5 +269,78 @@ const ChampionsSim = (() => {
     })).sort((a, b) => b.rating - a.rating || b.acs - a.acs || b.maps - a.maps);
   }
 
-  return { roles, userId, offers, create, sidesFor, playTactical, advanceTactical, standings };
+  function mulberry32(seed) {
+    let state = (seed >>> 0) || 1;
+    return () => {
+      state = (state + 0x6D2B79F5) >>> 0;
+      let t = Math.imul(state ^ (state >>> 15), 1 | state);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function teamFastStrength(team) {
+    const roster = team?.roster || [];
+    if (!roster.length) return 1.0;
+    const avgSkill = sum(roster.map((player) => Number(player.skill) || 1.0)) / roster.length;
+    const bestIgl = Math.max(...roster.map((player) => Number(player.substats?.IGL ?? 60)));
+    const avgStg = sum(roster.map((player) => Number(player.substats?.STG ?? 70))) / roster.length;
+    const iglBonus = Math.max(0, (bestIgl - 72) / 100) * 0.06;
+    const stgBonus = ((avgStg - 78) / 100) * 0.05;
+    return avgSkill + iglBonus + stgBonus;
+  }
+
+  function fastSimulateMap(setup, teams) {
+    const rng = mulberry32(setup?.seed ?? 1);
+    const s0 = teamFastStrength(teams[0]);
+    const s1 = teamFastStrength(teams[1]);
+    const p0 = clamp(0.5 + (s0 - s1) * 1.15, 0.28, 0.72);
+    const killWeights = teams.map((team) => (team.roster || []).map((player) => {
+      const skill = Number(player.skill) || 1.0;
+      const frg = Number(player.substats?.FRG ?? 75);
+      const aim = Number(player.substats?.AIM ?? 75);
+      return Math.max(0.25, skill * (0.65 + (frg / 100) * 0.35 + (aim / 100) * 0.25));
+    }));
+    const assistWeights = teams.map((team) => (team.roster || []).map((player) => {
+      const sup = Number(player.substats?.SUP ?? 75);
+      return Math.max(0.2, 0.5 + (sup / 100) * 0.9);
+    }));
+    const rounds = [0, 0];
+    const timeline = [];
+    const winnerDeathWeights = [0.08, 0.22, 0.32, 0.25, 0.13];
+
+    while (!((rounds[0] >= 13 || rounds[1] >= 13) && Math.abs(rounds[0] - rounds[1]) >= 2) && (rounds[0] + rounds[1]) < 36) {
+      const winner = rng() < p0 ? 0 : 1;
+      rounds[winner]++;
+      const loser = 1 - winner;
+      const loserDeaths = rng() < 0.72 ? 5 : 4;
+      const winnerDeaths = weightedIndex(winnerDeathWeights, rng);
+      const kills = [];
+
+      const loserVictims = shuffle([0, 1, 2, 3, 4], rng).slice(0, loserDeaths);
+      const winnerAlive = shuffle([0, 1, 2, 3, 4], rng).slice(0, Math.max(1, 5 - winnerDeaths));
+      const winnerSurvivors = new Set(winnerAlive);
+      const winnerEliminated = [0, 1, 2, 3, 4].filter((idx) => !winnerSurvivors.has(idx)).slice(0, winnerDeaths);
+
+      const addKills = (killingSide, victimList) => {
+        const kWeights = killWeights[killingSide];
+        const aWeights = assistWeights[killingSide];
+        for (const victim of victimList) {
+          const killer = weightedIndex(kWeights, rng);
+          let assist = null;
+          if (rng() < 0.48) {
+            const candidateWeights = aWeights.map((w, idx) => (idx === killer ? 0 : w));
+            if (sum(candidateWeights) > 0) assist = weightedIndex(candidateWeights, rng);
+          }
+          kills.push({ side: killingSide, killer, victim, assist });
+        }
+      };
+      addKills(winner, loserVictims);
+      addKills(loser, winnerEliminated);
+      timeline.push({ kills });
+    }
+    return { name: setup.name, rounds, timeline, fast: true };
+  }
+
+  return { roles, userId, offers, create, sidesFor, playTactical, advanceTactical, fastSimulateMap, standings };
 })();

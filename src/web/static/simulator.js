@@ -599,12 +599,12 @@
   }
 
   async function start() {
-    loadingPanel("Drawing bracket and simulating group stage with trained bots…");
+    loadingPanel("Drawing bracket and simulating group stage…");
     try {
-      await preloadTacticalMaps();
+      void preloadTacticalMaps();
       run = model.create(catalog, draft, region);
       groupName = run.groups.find((group) => group.teams.includes(model.userId)).name;
-      next = await model.advanceTactical(catalog, run, simulateTournamentMap);
+      next = await model.advanceTactical(catalog, run, model.fastSimulateMap);
       renderRun();
     } catch (error) {
       run = null;
@@ -1051,9 +1051,11 @@
       for (const scene of map.scenes) list.append(node("li", "", scene));
       card.append(list);
     }
-    const actions = node("div", "sim-map-actions");
-    actions.append(button("Watch rounds", () => watchRounds(map, result), "sim-button", playIcon));
-    card.append(actions);
+    if (map.replays || !map.fast) {
+      const actions = node("div", "sim-map-actions");
+      actions.append(button("Watch rounds", () => watchRounds(map, result), "sim-button", playIcon));
+      card.append(actions);
+    }
     return card;
   }
 
@@ -1103,7 +1105,7 @@
     const { status, message } = loadingStatus("Preparing tactical playback…");
     center.append(node("h2", "", fixture.title), status);
     try {
-      await preloadTacticalMaps();
+      void preloadTacticalMaps();
       const result = await model.playTactical(catalog, run, fixture, (setup, teams) =>
         simulateTournamentMap(setup, teams, { replay: true,
           progress: (round) => { message.textContent = `${setup.name} · Simulating round ${round}…`; } }));
@@ -1123,15 +1125,14 @@
         await new Promise((resolve) => {
           const card = mapCard(map, result);
           const nextMap = button("Next map", () => resolve(), "sim-button sim-primary", playIcon);
-          card.querySelector(".sim-map-actions").append(nextMap);
+          (card.querySelector(".sim-map-actions") || card).append(nextMap);
           playback.replaceChildren(card);
           if (location.hash === "#simulator") nextMap.focus({ preventScroll: true });
         });
       }
       run.results[fixture.id] = result;
       selectedReplay = { fixture, result };
-      loadingPanel("Simulating the other fixtures…");
-      next = await model.advanceTactical(catalog, run, simulateTournamentMap);
+      next = await model.advanceTactical(catalog, run, model.fastSimulateMap);
       playing = false;
       renderRun(true);
       if (location.hash === "#simulator") {
