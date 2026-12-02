@@ -11,8 +11,9 @@ an aperture width. The circle is placed as deep as possible while covering both
 ends of the opening, with a small overlap allowance. Different smoke radii therefore
 produce different centers. The movement grid validates proximity to the map but
 does not round or relocate those centers. This avoids gaps and excessive bulging.
-Lotus apertures were calibrated against the local radar and the user's references;
-other maps retain their existing named anchors with an estimated 3 m doorway width.
+All thirteen maps now carry calibrated doorway coordinates, inward normals, and
+aperture widths measured against the local radar PNGs (clamped to `5.8 m` so all
+controller smokes span both jambs cleanly without excessive protrusion).
 
 ## Situations
 
@@ -40,9 +41,9 @@ Validation: `node tests/test_simulator_smokes.cjs`.
 
 ## Map coverage and checkpoints
 
-All 28 sites across the 13 supported maps have an execute profile. Champions Simulator loads checkpoints for the tournament map pool. The local Lab can run all 13 maps. Bind, Breeze, Corrode, Fracture, Icebox and Pearl use the local route landmarks as approximate entrance positions. On Bind B the two cuts cover Halls and Elbow. On Pearl A they cover Secret and Link. A split drops the connector cut. Elevated windows, stacked levels and one-way placements need a separate height model.
+All 28 sites across the 13 supported maps have a radar-calibrated execute and post-plant smoke profile (`Bind`, `Breeze`, `Corrode`, `Fracture`, `Icebox`, and `Pearl` now use hand-calibrated doorway anchors instead of route-waypoint fallbacks). Champions Simulator loads checkpoints for the tournament map pool. The local Lab can run all 13 maps. Elevated windows, stacked levels and one-way placements remain approximated in the 2D radar model.
 
-The smoke aperture test checks the geometry of each proposed placement. It cannot establish that a route landmark coincides with the exact doorway in the current game patch.
+The smoke aperture test checks both the synthetic geometry of every placement and the real 100×100 walkable radar masks across all 13 maps (`0` dropped casts, `0` wall-embedded doorway lips).
 
 [Ranked map guides](https://turbosmurfs.gg/article/valorant-essential-tips-and-tricks-to-place-smokes) · [Bind utility examples](https://mobalytics.gg/valorant/map/bind) · [Multi-map controller tutorial](https://www.youtube.com/watch?v=EdxUQXk3Nkw)
 

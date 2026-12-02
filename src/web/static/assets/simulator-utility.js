@@ -418,11 +418,11 @@ const ChampionsUtility = (() => {
             || time + hold > .94) : distance > maxRange) return [];
           if (device && round.kills.some((kill) => kill.phase === phase && kill.side === side && kill.killer === index
             && kill.time > time && kill.time < time + hold)) return [];
-          if (round.skirmish && phase >= 1 && !smoke && !isFakeOpening && !options.spikeDenial) {
+          if (round.skirmish && phase >= 1 && !smoke && !options.spikeDenial) {
             const enemiesNear = lines[1 - side].filter((_, idx) => isLiving(1 - side, idx)
               && Math.hypot(...movement.position(1 - side, idx).map((v, axis) => v - destination[axis])) <= 22 * scale).length;
             const knownThreat = movement.latestThreatNear?.(side, destination, 22 * scale, seconds);
-            if (["flash", "disrupt", "denial", "barrier"].includes(kind) && !enemiesNear && !knownThreat) return [];
+            if (!isFakeOpening && ["flash", "disrupt", "denial", "barrier"].includes(kind) && !enemiesNear && !knownThreat) return [];
             if (kind === "flash") {
               const directional = !omnidirectionalFlashes.has(name);
               let alliesAtRisk = 0;

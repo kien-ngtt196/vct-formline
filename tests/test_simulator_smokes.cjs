@@ -193,3 +193,80 @@ for (const map of Object.keys(tactics.layouts)) {
       && segment.every((value) => value > 0 && value < 100)));
   }
 }
+
+// Verify every non-centered smoke across all 13 real radar PNG masks resolves
+// cleanly for all 5 controllers and has a walkable doorway lip.
+const zlib = require('node:zlib');
+function loadRadarTerrain100(mapName) {
+  const buf = fs.readFileSync(path.join(__dirname, '../vct_images/radar', `${mapName.toLowerCase()}.png`));
+  let offset = 8, width = 0, height = 0;
+  const idat = [];
+  while (offset < buf.length) {
+    const len = buf.readUInt32BE(offset);
+    const type = buf.subarray(offset + 4, offset + 8).toString('ascii');
+    const chunk = buf.subarray(offset + 8, offset + 8 + len);
+    if (type === 'IHDR') { width = chunk.readUInt32BE(0); height = chunk.readUInt32BE(4); }
+    else if (type === 'IDAT') idat.push(chunk);
+    else if (type === 'IEND') break;
+    offset += 12 + len;
+  }
+  const raw = zlib.inflateSync(Buffer.concat(idat));
+  const stride = width * 4;
+  const rgba = Buffer.alloc(height * stride);
+  const paeth = (a, b, c) => {
+    const p = a + b - c, pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c);
+    return pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+  };
+  for (let y = 0; y < height; y++) {
+    const filter = raw[y * (stride + 1)];
+    const src = y * (stride + 1) + 1;
+    const dst = y * stride;
+    for (let x = 0; x < stride; x++) {
+      const a = x >= 4 ? rgba[dst + x - 4] : 0;
+      const b = y > 0 ? rgba[dst - stride + x] : 0;
+      const c = y > 0 && x >= 4 ? rgba[dst - stride + x - 4] : 0;
+      const v = raw[src + x];
+      rgba[dst + x] = (v + (filter === 1 ? a : filter === 2 ? b : filter === 3 ? ((a + b) >> 1) : filter === 4 ? paeth(a, b, c) : 0)) & 0xff;
+    }
+  }
+  const mask = new Uint8Array(10000);
+  for (let gy = 0; gy < 100; gy++) {
+    const sy = Math.min(height - 1, Math.floor((gy + 0.5) * height / 100));
+    for (let gx = 0; gx < 100; gx++) {
+      const sx = Math.min(width - 1, Math.floor((gx + 0.5) * width / 100));
+      const p = (sy * width + sx) * 4;
+      const r = rgba[p], g = rgba[p + 1], b = rgba[p + 2], a = rgba[p + 3];
+      if (a > 92 && (mapName !== 'Bind' || Math.max(r, g, b) - Math.min(r, g, b) < 70)) mask[gy * 100 + gx] = 1;
+    }
+  }
+  return movement.terrain(mask, mapName);
+}
+
+let realRadarChecked = 0;
+for (const [map, layout] of Object.entries(tactics.layouts)) {
+  const realTerrain = loadRadarTerrain100(map);
+  const seen = new Map();
+  for (const site of Object.keys(layout.sites)) {
+    const alternate = Object.keys(layout.sites).find((letter) => letter !== site);
+    for (const plan of plans) {
+      for (const defense of ['Hold', 'Fight mid', 'Take space', 'Delay']) {
+        for (const phase of ['opening', 'execute', 'postplant']) {
+          for (const req of smoke.uses(map, { ...base, site, alternate, plan, defense }, phase)) {
+            if (!req.wall && !req.spot.centered) seen.set(req.spot.name, req.spot);
+          }
+        }
+      }
+    }
+  }
+  for (const spot of seen.values()) {
+    const snappedLip = realTerrain.snap(spot.lip);
+    assert.ok(snappedLip && Math.hypot(snappedLip[0] - spot.lip[0], snappedLip[1] - spot.lip[1]) <= 1.2,
+      `${map}: ${spot.name} lip ${spot.lip} must be walkable`);
+    for (const name of ['Dark Cover', 'Sky Smoke', 'Nebula', 'Ruse', 'Waveform']) {
+      assert.ok(smoke.placement(map, name, spot, [50, 50], realTerrain),
+        `${map}: ${spot.name} accepts ${name} on real radar terrain`);
+      realRadarChecked++;
+    }
+  }
+}
+console.log(`Passed ${realRadarChecked} real-radar 13-map controller placement checks.`);

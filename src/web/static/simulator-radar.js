@@ -134,7 +134,7 @@ const ChampionsRadar = (() => {
     if (layout) {
       radar.addEventListener("load", () => {
         if (disposed) return;
-        planner = map.terrain || routePlanner(radar, map.name === "Sunset" ? map.name : undefined);
+        planner = map.terrain || routePlanner(radar, map.name);
         if (!planner.ready) {
           boardStatus.textContent = "Radar routes unavailable for this map.";
           return;
