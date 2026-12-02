@@ -1,5 +1,6 @@
 (() => {
   const root = document.querySelector("#simulator-workspace");
+  const cardsOpen = document.querySelector("#sim-cards-open");
   const guideHelp = document.querySelector("#sim-guide-help");
   const model = ChampionsSim;
   const draft = [];
@@ -388,12 +389,21 @@
     return list;
   }
 
-  function renderFifaCard(person, activeRole, onPick) {
+  const CARD_TIERS = [
+    { key: "icon", label: "Champions Icon", range: "91–97 OVR" },
+    { key: "masters", label: "Masters Rare", range: "85–90 OVR" },
+    { key: "gold", label: "Tier-1 Gold", range: "79–84 OVR" },
+    { key: "silver", label: "Challenger", range: "70–78 OVR" },
+  ];
+
+  function renderFifaCard(person, activeRole, onPick, { lazy = false } = {}) {
     const { ovr, tier, substats, isIgl, iglScore } = cardData(person);
     const roleCode = ROLE_CODE[person.role] || "FLX";
-    const cardButton = button("", onPick, "fut-card-btn");
-    cardButton.dataset.tier = tier;
-    cardButton.setAttribute("aria-label", [
+    const host = onPick
+      ? button("", onPick, "fut-card-btn")
+      : node("article", "fut-card-btn is-static");
+    host.dataset.tier = tier;
+    host.setAttribute("aria-label", [
       person.name,
       `${ovr} OVR`,
       TIER_LABEL[tier] || "Card",
@@ -442,7 +452,7 @@
 
     const nameplate = node("div", "fut-nameplate");
     nameplate.append(node("strong", "fut-name", person.name));
-    const subtitle = [person.team, activeRole === "Flex" ? person.role : null].filter(Boolean).join(" · ");
+    const subtitle = [person.team, (activeRole === "Flex" || !onPick) ? person.role : null].filter(Boolean).join(" · ");
     if (subtitle) nameplate.append(node("small", "fut-team-line", subtitle));
 
     const stats = node("div", "fut-stats");
@@ -487,8 +497,14 @@
     footer.append(agentsRow, tierTag);
 
     card.append(top, nameplate, stats, footer);
-    cardButton.append(card);
-    return cardButton;
+    if (lazy) {
+      card.querySelectorAll("img").forEach((img) => {
+        img.loading = "lazy";
+        img.decoding = "async";
+      });
+    }
+    host.append(card);
+    return host;
   }
 
   function regionPicker() {
@@ -1176,6 +1192,190 @@
     return scroll;
   }
 
+  async function showPlayerCards() {
+    if (document.querySelector(".sim-cards-dialog[open]")) return;
+    const dialog = node("dialog", "sim-cards-dialog");
+    dialog.setAttribute("aria-labelledby", "sim-cards-title");
+
+    const top = node("header", "sim-cards-top");
+    const titleRow = node("div", "sim-cards-title-row");
+    const title = node("h2", "", "Player cards");
+    title.id = "sim-cards-title";
+    const totalBadge = node("span", "sim-cards-count", "Loading…");
+    const close = button("Close", () => dialog.close(), "sim-button sim-ghost", buttonIcons.Close);
+    titleRow.append(title, totalBadge, close);
+
+    const tierBar = node("div", "sim-cards-tiers");
+    tierBar.setAttribute("role", "group");
+    tierBar.setAttribute("aria-label", "Filter by card tier");
+
+    const filterRow = node("div", "sim-cards-controls");
+    const searchInput = node("input", "sim-cards-search");
+    searchInput.type = "search";
+    searchInput.placeholder = "Search player or team…";
+    searchInput.setAttribute("aria-label", "Search player or team");
+
+    const roleSelect = node("select");
+    roleSelect.setAttribute("aria-label", "Filter by role");
+    roleSelect.add(new Option("All roles", ""));
+    for (const roleName of model.roles) roleSelect.add(new Option(roleName, roleName));
+
+    const seasonSelect = node("select");
+    seasonSelect.setAttribute("aria-label", "Filter by season");
+    seasonSelect.add(new Option("All seasons", ""));
+
+    const iglOnlyBtn = button("IGLs only", () => {
+      iglOnly = !iglOnly;
+      iglOnlyBtn.setAttribute("aria-pressed", String(iglOnly));
+      renderGallery(true);
+    }, "sim-button sim-cards-igl-toggle");
+    iglOnlyBtn.setAttribute("aria-pressed", "false");
+
+    filterRow.append(searchInput, roleSelect, seasonSelect, iglOnlyBtn);
+    top.append(titleRow, tierBar, filterRow);
+
+    const galleryBody = node("div", "sim-cards-body");
+    galleryBody.append(loadingStatus("Loading player cards…", "sim-status").status);
+    dialog.append(top, galleryBody);
+    dialog.addEventListener("click", (event) => {
+      if (event.target === dialog) dialog.close();
+    });
+    dialog.addEventListener("close", () => {
+      dialog.remove();
+      if (cardsOpen && location.hash === "#simulator") cardsOpen.focus({ preventScroll: true });
+    }, { once: true });
+    document.body.append(dialog);
+    dialog.showModal();
+
+    let activeTier = "all";
+    let iglOnly = false;
+    const limits = new Map();
+
+    let data;
+    try {
+      data = await fetchCatalog();
+    } catch (error) {
+      totalBadge.textContent = "Unavailable";
+      galleryBody.replaceChildren(node("p", "sim-muted", error.message));
+      return;
+    }
+
+    const sortedPlayers = [...data.players].sort((a, b) => {
+      const ca = cardData(a);
+      const cb = cardData(b);
+      return cb.ovr - ca.ovr || Number(b.skill) - Number(a.skill) || a.name.localeCompare(b.name);
+    });
+    const years = [...new Set(sortedPlayers.map((p) => p.year).filter(Boolean))].sort((a, b) => b - a);
+    for (const yr of years) seasonSelect.add(new Option(String(yr), String(yr)));
+
+    const resetLimits = () => {
+      const initial = activeTier === "all" ? 48 : 80;
+      for (const tier of CARD_TIERS) limits.set(tier.key, initial);
+    };
+
+    const renderGallery = (reset = false) => {
+      if (reset) resetLimits();
+      const query = searchInput.value.trim().toLowerCase();
+      const roleFilter = roleSelect.value;
+      const yearFilter = seasonSelect.value ? Number(seasonSelect.value) : null;
+
+      const baseMatches = sortedPlayers.filter((person) => {
+        if (roleFilter && person.role !== roleFilter) return false;
+        if (yearFilter && person.year !== yearFilter) return false;
+        if (iglOnly && !person.is_igl) return false;
+        if (query && !person.name.toLowerCase().includes(query) && !person.team.toLowerCase().includes(query)) {
+          return false;
+        }
+        return true;
+      });
+
+      const grouped = new Map(CARD_TIERS.map((tier) => [tier.key, []]));
+      for (const person of baseMatches) {
+        const key = cardData(person).tier;
+        if (grouped.has(key)) grouped.get(key).push(person);
+      }
+
+      const visibleTotal = activeTier === "all"
+        ? baseMatches.length
+        : (grouped.get(activeTier)?.length || 0);
+      totalBadge.textContent = `${visibleTotal.toLocaleString()} card${visibleTotal === 1 ? "" : "s"}`;
+
+      const tierButtons = [
+        { key: "all", label: `All tiers (${baseMatches.length})` },
+        ...CARD_TIERS.map((tier) => ({
+          key: tier.key,
+          label: `${tier.label} (${grouped.get(tier.key).length})`,
+        })),
+      ];
+      tierBar.replaceChildren(...tierButtons.map(({ key, label: text }) => {
+        const btn = button(text, () => {
+          activeTier = key;
+          renderGallery(true);
+        }, "sim-button sim-tier-tab");
+        if (key !== "all") btn.dataset.tier = key;
+        btn.setAttribute("aria-pressed", String(activeTier === key));
+        return btn;
+      }));
+
+      const sections = [];
+      for (const tier of CARD_TIERS) {
+        if (activeTier !== "all" && activeTier !== tier.key) continue;
+        const list = grouped.get(tier.key);
+        if (!list.length) continue;
+
+        const section = node("section", "sim-cards-section");
+        section.dataset.tier = tier.key;
+        const head = node("header", "sim-cards-section-head");
+        head.dataset.tier = tier.key;
+        const headingWrap = node("div", "sim-cards-section-title");
+        headingWrap.append(
+          node("h3", "", tier.label),
+          node("span", "sim-cards-range", tier.range),
+        );
+        head.append(headingWrap, node("span", "sim-cards-section-count", `${list.length} cards`));
+
+        const limit = limits.get(tier.key) || 48;
+        const shown = list.slice(0, limit);
+        const grid = node("div", "sim-cards-grid");
+        grid.append(...shown.map((person) => renderFifaCard(person, null, null, { lazy: true })));
+        section.append(head, grid);
+
+        if (list.length > shown.length) {
+          const remaining = list.length - shown.length;
+          const moreBar = node("div", "sim-cards-more");
+          moreBar.append(
+            button(`Show +${Math.min(80, remaining)} more`, () => {
+              limits.set(tier.key, limit + 80);
+              renderGallery(false);
+            }, "sim-button"),
+            button(`Show all (${list.length})`, () => {
+              limits.set(tier.key, list.length);
+              renderGallery(false);
+            }, "sim-button sim-ghost"),
+          );
+          section.append(moreBar);
+        }
+        sections.push(section);
+      }
+
+      if (!sections.length) {
+        galleryBody.replaceChildren(node("p", "sim-muted", "No player cards match the current filters."));
+      } else {
+        galleryBody.replaceChildren(...sections);
+      }
+      if (reset) galleryBody.scrollTop = 0;
+    };
+
+    searchInput.addEventListener("input", () => renderGallery(true));
+    roleSelect.addEventListener("change", () => renderGallery(true));
+    seasonSelect.addEventListener("change", () => renderGallery(true));
+    renderGallery(true);
+  }
+
+  if (cardsOpen) {
+    cardsOpen.prepend(controlIcon("M5 4h11v14H5z M9 2h10v14"));
+    cardsOpen.addEventListener("click", showPlayerCards);
+  }
   guideHelp.prepend(controlIcon("M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z M9.1 9a3 3 0 1 1 4.5 2.6c-1.1.7-1.6 1.3-1.6 2.4m0 3h.01"));
   guideHelp.addEventListener("click", showGuide);
   const lab = document.querySelector("#skirmish-workspace");

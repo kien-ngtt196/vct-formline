@@ -166,16 +166,47 @@ class WebAppTests(unittest.TestCase):
         self.assertIn(b"skirmish-workspace", body)
 
     def test_fifa_card_ovr_tier_and_substats_calibration(self):
-        self.assertEqual(sim_analytics._ovr_and_tier(1.188), (97, "icon"))
-        self.assertEqual(sim_analytics._ovr_and_tier(1.099), (91, "icon"))
-        self.assertEqual(sim_analytics._ovr_and_tier(0.919), (80, "gold"))
-        self.assertEqual(sim_analytics._ovr_and_tier(0.80), (73, "silver"))
+        icon_subs = {"FRG": 96, "AIM": 92, "OPN": 94, "SUP": 72, "CON": 91, "IGL": 55}
+        self.assertEqual(
+            sim_analytics._ovr_from_substats(icon_subs, "Duelist", False, power_score=86.8, intl_maps=20),
+            (96, "icon"),
+        )
+        # Championship teammate with modest box score must stay bounded by their substats (+1 cap).
+        modest_subs = {"FRG": 79, "AIM": 74, "OPN": 78, "SUP": 78, "CON": 80, "IGL": 56}
+        modest_ovr, modest_tier = sim_analytics._ovr_from_substats(
+            modest_subs, "Duelist", False, power_score=80.8, intl_maps=20
+        )
+        self.assertLessEqual(modest_ovr, max(modest_subs.values()) + 1)
+        self.assertEqual(modest_tier, "gold")
+
+        # High-IGL captain benefits in OVR vs an identical stat line without IGL duties.
+        igl_subs = {"FRG": 68, "AIM": 72, "OPN": 69, "SUP": 95, "CON": 91, "IGL": 97}
+        igl_ovr, igl_tier = sim_analytics._ovr_from_substats(
+            igl_subs, "Controller", True, power_score=84.0, intl_maps=20
+        )
+        self.assertGreaterEqual(igl_ovr, 88)
+        self.assertIn(igl_tier, {"masters", "icon"})
+
+        # Regional-only farmer receives no international reputation bonus and lower caliber.
+        intl_stats, _ = sim_analytics._fifa_substats(
+            {"acs": 248, "adr": 158, "hs_pct": 31.5, "kd": 1.24, "fkpr": 0.16, "fk_pct": 0.58,
+             "apr": 0.34, "kast": 75.5, "dpr": 0.65, "rating": 1.21, "win_rate": 0.68,
+             "close_wr": 0.64, "intl_maps": 18, "distinct_maps": 7, "role": "Controller", "power_score": 82.0},
+            True,
+        )
+        reg_stats, _ = sim_analytics._fifa_substats(
+            {"acs": 248, "adr": 158, "hs_pct": 31.5, "kd": 1.24, "fkpr": 0.16, "fk_pct": 0.58,
+             "apr": 0.34, "kast": 75.5, "dpr": 0.65, "rating": 1.21, "win_rate": 0.68,
+             "close_wr": 0.64, "intl_maps": 0, "distinct_maps": 7, "role": "Controller", "power_score": 60.0},
+            False,
+        )
+        self.assertGreater(intl_stats["FRG"], reg_stats["FRG"])
 
         full_metrics = {
             "acs": 248, "adr": 158, "hs_pct": 31.5, "kd": 1.24,
             "fkpr": 0.16, "fk_pct": 0.58, "apr": 0.34, "kast": 75.5,
             "dpr": 0.65, "rating": 1.21, "win_rate": 0.68, "close_wr": 0.64,
-            "intl_maps": 18, "distinct_maps": 7, "role": "Controller",
+            "intl_maps": 18, "distinct_maps": 7, "role": "Controller", "power_score": 82.0,
         }
         igl_stats, igl_score = sim_analytics._fifa_substats(full_metrics, True)
         non_igl_stats, non_igl_score = sim_analytics._fifa_substats(

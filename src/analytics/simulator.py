@@ -253,9 +253,26 @@ def _scale(value, low, high, out_low=58, out_high=98, default=75):
     return out_low + ratio * (out_high - out_low)
 
 
-def _ovr_and_tier(skill):
-    """Map simulator skill into a FIFA OVR score (70-97) and rarity tier."""
-    ovr = int(round(max(70, min(97, 70 + (float(skill) - 0.76) * (27.0 / 0.43)))))
+ROLE_OVR_WEIGHTS = {
+    "Duelist": {"FRG": 0.36, "AIM": 0.26, "OPN": 0.24, "CON": 0.14},
+    "Sentinel": {"CON": 0.30, "AIM": 0.28, "FRG": 0.26, "OPN": 0.08, "SUP": 0.08},
+    "Controller": {"SUP": 0.32, "CON": 0.32, "AIM": 0.20, "FRG": 0.16},
+    "Initiator": {"SUP": 0.34, "CON": 0.30, "AIM": 0.20, "FRG": 0.16},
+    "Flex": {"FRG": 0.24, "AIM": 0.22, "CON": 0.24, "SUP": 0.20, "OPN": 0.10},
+}
+
+
+def _ovr_from_substats(substats, role, is_igl=False, power_score=None, intl_maps=0):
+    """Derive FIFA OVR (68-97) and tier directly from role-weighted substats."""
+    weights = ROLE_OVR_WEIGHTS.get(role, ROLE_OVR_WEIGHTS["Flex"])
+    base = sum(substats[key] * weight for key, weight in weights.items())
+    if is_igl:
+        base = 0.72 * base + 0.28 * substats["IGL"]
+    rep = 0.0
+    if power_score is not None and (intl_maps or 0) >= 4:
+        rep = max(0.0, min(2.5, (float(power_score) - 73.0) / 6.0))
+    ovr = int(round(max(68, min(97, base + rep))))
+    ovr = min(ovr, max(substats.values()) + 1)
     if ovr >= 91:
         tier = "icon"
     elif ovr >= 85:
@@ -269,7 +286,7 @@ def _ovr_and_tier(skill):
 
 def _fifa_substats(metrics, is_igl, is_career_igl=False):
     """Compute the 6 0-99 FIFA substats and team-relative IGL calling rating."""
-    clamp_stat = lambda val: int(round(max(55, min(99, val))))
+    clamp_stat = lambda val: int(round(max(55, min(98, val))))
     acs = metrics.get("acs")
     adr = metrics.get("adr")
     hs_pct = metrics.get("hs_pct")
@@ -285,14 +302,19 @@ def _fifa_substats(metrics, is_igl, is_career_igl=False):
     intl_maps = metrics.get("intl_maps") or 0
     distinct_maps = metrics.get("distinct_maps") or 0
     role = metrics.get("role")
+    power_score = metrics.get("power_score")
 
-    frg = clamp_stat(0.55 * _scale(acs, 155, 272) + 0.45 * _scale(adr, 102, 172))
-    aim = clamp_stat(0.45 * _scale(hs_pct, 16, 38, 60, 98) + 0.55 * _scale(kd, 0.72, 1.42))
-    opn = clamp_stat(0.60 * _scale(fkpr, 0.04, 0.22, 55, 98) + 0.40 * _scale(fk_pct, 0.35, 0.68, 58, 98))
-    kast_score = _scale(kast, 61, 80, 60, 98)
-    sup = clamp_stat(0.65 * _scale(apr, 0.15, 0.44, 56, 98) + 0.35 * kast_score)
+    caliber = max(-7.0, min(5.0, ((float(power_score) if power_score is not None else 62.0) - 69.0) * 0.32))
+    if not intl_maps:
+        caliber -= 3.5
+
+    frg = clamp_stat(0.55 * _scale(acs, 150, 260) + 0.45 * _scale(adr, 100, 165) + caliber)
+    aim = clamp_stat(0.45 * _scale(hs_pct, 15, 36, 60, 98) + 0.55 * _scale(kd, 0.70, 1.36) + caliber)
+    opn = clamp_stat(0.60 * _scale(fkpr, 0.04, 0.21, 55, 98) + 0.40 * _scale(fk_pct, 0.35, 0.66, 58, 98) + caliber)
+    kast_score = _scale(kast, 60, 79, 60, 98)
+    sup = clamp_stat(0.65 * _scale(apr, 0.14, 0.42, 56, 98) + 0.35 * kast_score + caliber)
     surv = 1.0 - float(dpr) if dpr is not None else None
-    con = clamp_stat(0.45 * kast_score + 0.30 * _scale(surv, 0.16, 0.39, 58, 98) + 0.25 * _scale(rating, 0.75, 1.31))
+    con = clamp_stat(0.45 * kast_score + 0.30 * _scale(surv, 0.17, 0.38, 58, 98) + 0.25 * _scale(rating, 0.74, 1.27) + caliber)
 
     wr_score = _scale(win_rate, 0.28, 0.78, 66, 95)
     close_wr_score = _scale(close_wr, 0.30, 0.75, 68, 96)
@@ -470,12 +492,11 @@ def simulator_catalog(early_match_filter, season_power):
         dpr = (float(deaths) / float(rounds)) if deaths is not None and rounds else None
         win_rate = ((float(map_wins or 0) + 1.5) / (float(maps) + 3.0)) if maps else None
         close_wr = ((float(close_wins or 0) + 2.0) / (float(close_maps or 0) + 4.0))
-        ovr, tier = _ovr_and_tier(skill)
         parsed_entries.append({
             "year": year, "pid": pid, "team_id": team_id, "team": team,
             "name": name, "maps": maps, "champs_maps": champs_maps,
             "role": role, "skill": skill, "power_score": power_score,
-            "ovr": ovr, "tier": tier, "media": media, "team_logo": team_logo,
+            "media": media, "team_logo": team_logo,
             "preferences": preferences, "rating": rating, "acs": acs, "adr": adr,
             "kast": kast, "hs_pct": hs_pct, "kd_val": kd_val, "map_wins": map_wins,
             "fkpr": fkpr, "fk_pct": fk_pct, "apr": apr, "dpr": dpr,
@@ -516,6 +537,7 @@ def simulator_catalog(early_match_filter, season_power):
                 "rating": entry["rating"], "win_rate": entry["win_rate"],
                 "close_wr": entry["close_wr"], "intl_maps": entry["intl_maps"],
                 "distinct_maps": entry["distinct_maps"], "role": role,
+                "power_score": entry["power_score"],
             },
             is_igl=is_igl,
             is_career_igl=is_career_igl,
@@ -523,6 +545,7 @@ def simulator_catalog(early_match_filter, season_power):
         if not is_igl and (year, team_id) in team_primary_igl_stat:
             max_listener = max(45, min(72, team_primary_igl_stat[year, team_id] - 14))
             substats["IGL"] = max(45, min(substats["IGL"], max_listener))
+        ovr, tier = _ovr_from_substats(substats, role, is_igl, entry["power_score"], entry["intl_maps"])
 
         media = entry["media"]
         team_logo = entry["team_logo"]
@@ -530,7 +553,7 @@ def simulator_catalog(early_match_filter, season_power):
             "id": pid, "year": year, "name": name, "image": media,
             "team": entry["team"], "team_logo": team_logo, "role": role,
             "skill": entry["skill"], "power_score": entry["power_score"],
-            "ovr": entry["ovr"], "tier": entry["tier"], "substats": substats,
+            "ovr": ovr, "tier": tier, "substats": substats,
             "is_igl": is_igl, "igl_score": igl_score,
             "rating": round(float(entry["rating"]), 2) if entry["rating"] is not None else None,
             "acs": round(float(entry["acs"])) if entry["acs"] is not None else None,
