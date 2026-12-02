@@ -155,8 +155,12 @@ const ChampionsRadar = (() => {
       return marker;
     }));
     const utility = node("div", "sim-radar-utilities");
+    const killFeedPanel = node("section", "sim-killfeed-panel");
+    killFeedPanel.setAttribute("aria-label", "Kill feed");
+    const killFeedHeader = node("h4", "sim-killfeed-header", "Kill feed");
+    killFeedHeader.prepend(controlIcon("M12 2v4 M12 18v4 M2 12h4 M18 12h4 M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"));
     const killFeed = node("ul", "sim-radar-killfeed");
-    killFeed.setAttribute("aria-hidden", "true");
+    killFeedPanel.append(killFeedHeader, killFeed);
     const spike = node("span", "sim-radar-spike");
     spike.title = "Planted Spike";
     spike.hidden = true;
@@ -180,12 +184,14 @@ const ChampionsRadar = (() => {
         placeOnMap(siteLabel, point);
         board.append(siteLabel);
       }
-      board.append(utility, killFeed, ...markers.flat(), spike);
+      board.append(utility, ...markers.flat(), spike);
       body.append(board);
     } else {
       body.append(boardStatus);
     }
-    body.append(commentary.panel);
+    const bottom = node("div", "sim-radar-bottom");
+    bottom.append(commentary.panel, killFeedPanel);
+    body.append(bottom);
 
     const tools = node("div", "sim-radar-controls");
     const transport = node("div", "sim-transport-bar");
@@ -555,33 +561,58 @@ const ChampionsRadar = (() => {
         + shownKills.map((kill) => `${kill.phase}:${kill.side}:${kill.killer}:${kill.victim}:${kill.weapon || ""}`).join("|");
       if (feedKey !== lastKillFeedKey) {
         lastKillFeedKey = feedKey;
-        killFeed.replaceChildren(...shownKills.map((kill) => {
-          const item = node("li", "sim-killfeed-item");
-          const killerSlot = map.stats[kill.side]?.[kill.killer];
-          const victimSlot = map.stats[1 - kill.side]?.[kill.victim];
-          const killerText = killerSlot?.player?.name || `P${kill.killer + 1}`;
-          const victimText = victimSlot?.player?.name || `P${kill.victim + 1}`;
-          const killerName = label(killerText, `sim-killfeed-name ${sideClass(kill.side)}`);
-          const method = node("span", `sim-killfeed-weapon is-${kill.weaponKind || "weapon"}`);
-          if (kill.weaponIcon) {
-            const icon = document.createElement("img");
-            icon.className = "sim-killfeed-icon";
-            icon.src = kill.weaponIcon;
-            icon.alt = "";
-            icon.addEventListener("error", () => icon.remove(), { once: true });
-            method.append(icon);
-          }
-          method.append(label(kill.weapon || "Elim", "sim-killfeed-weapon-name"));
-          if (kill.headshot) {
-            const hs = label("HS", "sim-killfeed-hs");
-            hs.title = "Headshot";
-            method.append(hs);
-          }
-          const victimName = label(victimText, `sim-killfeed-name ${sideClass(1 - kill.side)}`);
-          item.title = `${killerText} eliminated ${victimText} with ${kill.weapon || "weapon"}${kill.headshot ? " (Headshot)" : ""}`;
-          item.append(killerName, method, victimName);
-          return item;
-        }));
+        if (!shownKills.length) {
+          killFeed.replaceChildren(label("No eliminations yet", "sim-killfeed-empty"));
+        } else {
+          const makeActor = (side, slotIndex, slot, kindClass) => {
+            const nameText = slot?.player?.name || `P${slotIndex + 1}`;
+            const agentId = map.draft?.[side]?.[slotIndex] || slot?.agent;
+            const agentEntry = agents[agentId];
+            const actor = node("span", `sim-killfeed-actor ${kindClass} ${sideClass(side)}`);
+            const nameEl = label(nameText, "sim-killfeed-name");
+            const avatar = agentEntry?.image ? (() => {
+              const img = document.createElement("img");
+              img.className = "sim-killfeed-avatar";
+              img.src = agentEntry.image;
+              img.alt = "";
+              img.addEventListener("error", () => img.remove(), { once: true });
+              return img;
+            })() : null;
+            if (kindClass === "is-killer") {
+              if (avatar) actor.append(avatar);
+              actor.append(nameEl);
+            } else {
+              actor.append(nameEl);
+              if (avatar) actor.append(avatar);
+            }
+            return { actor, nameText };
+          };
+          killFeed.replaceChildren(...shownKills.map((kill) => {
+            const item = node("li", "sim-killfeed-item");
+            const killerSlot = map.stats[kill.side]?.[kill.killer];
+            const victimSlot = map.stats[1 - kill.side]?.[kill.victim];
+            const { actor: killerActor, nameText: killerText } = makeActor(kill.side, kill.killer, killerSlot, "is-killer");
+            const { actor: victimActor, nameText: victimText } = makeActor(1 - kill.side, kill.victim, victimSlot, "is-victim");
+            const method = node("span", `sim-killfeed-weapon is-${kill.weaponKind || "weapon"}`);
+            if (kill.weaponIcon) {
+              const icon = document.createElement("img");
+              icon.className = "sim-killfeed-icon";
+              icon.src = kill.weaponIcon;
+              icon.alt = "";
+              icon.addEventListener("error", () => icon.remove(), { once: true });
+              method.append(icon);
+            }
+            method.append(label(kill.weapon || "Elim", "sim-killfeed-weapon-name"));
+            if (kill.headshot) {
+              const hs = label("HS", "sim-killfeed-hs");
+              hs.title = "Headshot";
+              method.append(hs);
+            }
+            item.title = `${killerText} eliminated ${victimText} with ${kill.weapon || "weapon"}${kill.headshot ? " (Headshot)" : ""}`;
+            item.append(killerActor, method, victimActor);
+            return item;
+          }));
+        }
       }
       if (labHud) for (const side of order) {
         rosterRows[side].forEach(({ row, ultRing, ultCount, ultName, state }, index) => {

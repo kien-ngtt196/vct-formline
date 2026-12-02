@@ -221,6 +221,24 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual(resolved[2025, 20], 2)
         self.assertEqual(resolved[2024, 30], 6)
 
+    def test_simulator_payload_caches_and_clears(self):
+        sample = {"regions": ("Pacific",), "players": [], "teams": [], "maps": [], "comps": {}, "agents": {}}
+        with (
+            patch.object(web_app, "player_power_by_season", return_value={2026: []}) as mock_power,
+            patch.object(web_app, "simulator_catalog", return_value=sample) as mock_cat,
+        ):
+            first = web_app.get_response("/api/simulator", {})
+            second = web_app.get_response("/api/simulator", {})
+            self.assertEqual(first[0], 200)
+            self.assertEqual(first, second)
+            self.assertEqual(mock_power.call_count, 1)
+            self.assertEqual(mock_cat.call_count, 1)
+
+            web_app.clear_caches()
+            web_app.get_response("/api/simulator", {})
+            self.assertEqual(mock_power.call_count, 2)
+            self.assertEqual(mock_cat.call_count, 2)
+
 
 if __name__ == "__main__":
     unittest.main()

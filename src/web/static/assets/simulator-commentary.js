@@ -159,15 +159,18 @@ const ChampionsCommentary = (() => {
     let shown = [];
 
     function update(visible) {
-      const recent = visible.slice(-5);
-      if (recent.length === shown.length && recent.every((cue, index) => cue === shown[index])) return;
-      shown = recent;
-      log.replaceChildren(...recent.map((cue) => {
+      if (visible.length === shown.length && visible.every((cue, index) => cue === shown[index])) return;
+      const stick = shown.length === 0
+        || visible.length < shown.length
+        || (log.scrollHeight - log.scrollTop - log.clientHeight) < 32;
+      shown = [...visible];
+      log.replaceChildren(...shown.map((cue) => {
         const row = node("li", cue.kind === "Analysis" ? "is-analysis" : "");
         row.append(node("small", "", cue.kind), node("p", "", cue.text));
         return row;
       }));
-      const latest = recent.at(-1);
+      if (stick) log.scrollTop = log.scrollHeight;
+      const latest = shown.at(-1);
       current.textContent = latest?.text || "";
     }
 

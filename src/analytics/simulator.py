@@ -45,14 +45,19 @@ def _bundled_assets(subdir):
     return found
 
 
-def _media(local, url, bundled=None):
+def _media(local, url, bundled=None, valid_assets=None):
     sources = []
     for candidate in (local, bundled):
         if candidate and candidate.startswith("/assets/") and candidate not in sources:
-            target = (STATIC / candidate.lstrip("/")).resolve()
-            if target.is_relative_to(STATIC / "assets") and target.is_file():
-                sources.append(candidate)
-                break
+            if valid_assets is not None:
+                if candidate in valid_assets:
+                    sources.append(candidate)
+                    break
+            else:
+                target = (STATIC / candidate.lstrip("/")).resolve()
+                if target.is_relative_to(STATIC / "assets") and target.is_file():
+                    sources.append(candidate)
+                    break
     if url:
         parsed = urlsplit(url)
         supported = parsed.hostname in {"vlr.gg", "www.vlr.gg", "owcdn.net"} or (
@@ -408,19 +413,28 @@ def simulator_catalog(early_match_filter, season_power):
             raise ValueError("The Champions 2026 map pool is missing from the database.")
 
         cursor.execute("""
-            WITH lineups AS (
-                SELECT initcap(lower(split_part(trim(g.map_name), ' ', 1))) AS map,
-                       ARRAY_AGG(DISTINCT regexp_replace(lower(ps.agent), '[^a-z0-9]', '', 'g')
-                                 ORDER BY regexp_replace(lower(ps.agent), '[^a-z0-9]', '', 'g')) AS agents
+            WITH pool_games AS MATERIALIZED (
+                SELECT g.id AS game_id,
+                       initcap(lower(split_part(trim(g.map_name), ' ', 1))) AS map
                 FROM games g JOIN matches m ON m.id=g.match_id JOIN tournaments t ON t.id=m.tournament_id
-                JOIN seasons s ON s.season_id=t.season_id JOIN player_stats ps ON ps.game_id=g.id
+                JOIN seasons s ON s.season_id=t.season_id
                 WHERE t.tier='tier1' AND s.year BETWEEN 2021 AND 2026
                   AND initcap(lower(split_part(trim(g.map_name), ' ', 1))) = ANY(%s)
-                  AND ps.team_id IS NOT NULL AND ps.agent IS NOT NULL
                   AND lower(m.status) IN ('final', 'completed', 'complete')
                   AND g.team1_score IS NOT NULL AND g.team2_score IS NOT NULL
-                GROUP BY g.id, ps.team_id
-                HAVING COUNT(DISTINCT ps.player_id)=5
+            ),
+            picks AS (
+                SELECT ps.game_id, ps.team_id, ps.player_id, pg.map,
+                       regexp_replace(lower(ps.agent), '[^a-z0-9]', '', 'g') AS agent
+                FROM pool_games pg
+                JOIN player_stats ps ON ps.game_id = pg.game_id
+                WHERE ps.team_id IS NOT NULL AND ps.agent IS NOT NULL
+            ),
+            lineups AS (
+                SELECT map, ARRAY_AGG(DISTINCT agent ORDER BY agent) AS agents
+                FROM picks
+                GROUP BY game_id, team_id, map
+                HAVING COUNT(DISTINCT player_id)=5
             )
             SELECT map, agents, COUNT(*) FROM lineups
             WHERE cardinality(agents)=5 GROUP BY 1,2 ORDER BY 1,3 DESC,2
@@ -433,6 +447,7 @@ def simulator_catalog(early_match_filter, season_power):
 
     bundled_players = _bundled_assets("players")
     bundled_teams = _bundled_assets("teams")
+    valid_assets = set(bundled_players.values()) | set(bundled_teams.values())
     parsed_entries = []
     for (year, pid, team_id, maps, champs_maps, rating, acs, hs_pct, adr, kast,
          kills, deaths, assists, first_kills, first_deaths, rounds, intl_maps,
@@ -445,8 +460,8 @@ def simulator_catalog(early_match_filter, season_power):
         skill = (round(1 + (power_score - 70) / 100, 4) if power_score is not None
                  else _skill(rating, acs, maps))
         bundled = bundled_players.get(pid) or f"/assets/players/{pid}_{Path(urlsplit(image or '').path).name}"
-        media = _media(local, image, bundled=bundled)
-        team_logo = _media(logo_local, logo, bundled=bundled_teams.get(team_id))
+        media = _media(local, image, bundled=bundled, valid_assets=valid_assets)
+        team_logo = _media(logo_local, logo, bundled=bundled_teams.get(team_id), valid_assets=valid_assets)
         kd_val = (float(kills) / float(deaths)) if kills is not None and deaths else None
         fk_total = (first_kills or 0) + (first_deaths or 0)
         fkpr = (float(first_kills) / float(rounds)) if first_kills is not None and rounds else None

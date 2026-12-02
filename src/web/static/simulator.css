@@ -827,7 +827,7 @@ body:has(.sim-page:not([hidden])) {
   --radar-panel: #131820;
   --radar-border: #2a313e;
   min-width: 0;
-  padding: clamp(10px, 2vw, 18px);
+  padding: clamp(8px, 1.4vw, 12px);
   color: #f3f5f8;
   background: radial-gradient(120% 70% at 50% 0%, #231e16 0%, #0e1218 44%, #0b0e13 100%);
   border: 1px solid var(--radar-border);
@@ -843,7 +843,7 @@ body:has(.sim-page:not([hidden])) {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-bottom: 10px;
+  margin-bottom: 6px;
 }
 .sim-radar-header-title { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 12px; }
 .sim-broadcast-tag {
@@ -856,19 +856,19 @@ body:has(.sim-page:not([hidden])) {
   font-weight: 800;
   letter-spacing: .1em;
 }
-.sim-radar-header h3 { margin: 0; font-size: 1.05rem; letter-spacing: .01em; }
+.sim-radar-header h3 { margin: 0; font-size: 1rem; letter-spacing: .01em; }
 .sim-radar-scores {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) 156px minmax(0, 1fr);
   gap: 6px;
-  margin-bottom: 10px;
+  margin-bottom: 6px;
 }
 .sim-radar-side {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 8px 12px;
+  padding: 5px 10px;
   border: 1px solid var(--radar-border);
   border-top: 2px solid var(--side-accent, #4e596e);
   border-radius: 6px;
@@ -905,21 +905,25 @@ body:has(.sim-page:not([hidden])) {
   font-variant-numeric: tabular-nums;
 }
 .sim-radar-score {
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 3px;
-  min-width: 112px;
-  padding: 6px 12px;
+  gap: 2px;
+  width: 156px;
+  height: 66px;
+  padding: 5px 10px;
+  overflow: hidden;
   border: 1px solid #d9b46566;
   border-radius: 6px;
   background: linear-gradient(180deg, #1b1812, #10141c);
   white-space: nowrap;
 }
-.sim-score-top { display: flex; align-items: center; gap: 6px; }
-.sim-radar-round-label { color: #c7ccd6; font-size: .66rem; font-weight: 700; letter-spacing: .04em; }
+.sim-score-top { display: flex; align-items: center; justify-content: center; gap: 6px; height: 16px; }
+.sim-radar-round-label { color: #c7ccd6; font-size: .66rem; font-weight: 700; letter-spacing: .04em; font-variant-numeric: tabular-nums; }
 .sim-radar-phase-badge {
+  min-width: 66px;
   padding: 1px 6px;
   border: 1px solid #d9b46555;
   border-radius: 3px;
@@ -928,25 +932,34 @@ body:has(.sim-page:not([hidden])) {
   font-size: .60rem;
   font-weight: 800;
   letter-spacing: .05em;
+  text-align: center;
   text-transform: uppercase;
 }
 .sim-radar-round-clock {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 26px;
+  line-height: 26px;
   color: #fff6dc;
   font-family: var(--display-font, inherit);
-  font-size: clamp(1.35rem, 3vw, 1.9rem);
+  font-size: clamp(1.35rem, 2.8vw, 1.8rem);
   font-weight: 800;
-  line-height: 1;
   font-variant-numeric: tabular-nums;
 }
 .lab-spike-status {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 4px;
+  height: 14px;
+  line-height: 14px;
   color: #c2b699;
   font-size: .62rem;
   font-weight: 800;
   letter-spacing: .05em;
 }
+.sim-radar .sim-radar-score [hidden] { display: inline-flex; visibility: hidden; }
 .lab-spike-status.is-planted { color: #ff8e97; }
 .lab-spike-status.is-planted::before {
   content: "";
@@ -978,10 +991,10 @@ body:has(.sim-page:not([hidden])) {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 14px;
-  margin-bottom: 10px;
-  padding: 4px 2px;
-  font-size: .7rem;
+  gap: 5px 12px;
+  margin-bottom: 6px;
+  padding: 2px;
+  font-size: .68rem;
   color: #9ba6b7;
 }
 .sim-radar-legend-item { display: inline-flex; align-items: center; gap: 5px; }
@@ -994,7 +1007,7 @@ body:has(.sim-page:not([hidden])) {
 .sim-legend-denial { background: #fa857f66; border: 1.5px solid #fa857f; }
 .sim-radar-hotkeys { margin-left: auto; color: #7e8a9c; font-size: .66rem; }
 @media (max-width: 780px) { .sim-radar-hotkeys { display: none; } }
-.sim-radar-body { display: grid; gap: 12px; }
+.sim-radar-body { display: grid; gap: 8px 10px; }
 .lab-playback .sim-radar-body {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   grid-template-areas: "board board" "blue red" "calls calls";
@@ -1003,20 +1016,23 @@ body:has(.sim-page:not([hidden])) {
 .lab-playback .sim-radar-body > :last-child { grid-area: calls; }
 .lab-roster { --roster-color: var(--side-accent, var(--vct-def)); grid-area: blue; min-width: 0; }
 .lab-roster-1 { grid-area: red; }
-.lab-roster h4 { margin: 0 0 6px; color: var(--roster-color); font-size: .82rem; letter-spacing: .02em; }
+.lab-roster h4 { margin: 0 0 4px; color: var(--roster-color); font-size: .8rem; letter-spacing: .02em; }
 .lab-roster-player {
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   gap: 7px;
-  min-height: 45px;
-  padding: 5px 6px;
-  margin-bottom: 5px;
+  height: 72px;
+  padding: 4px 6px;
+  margin-bottom: 4px;
   background: linear-gradient(90deg, var(--side-tint, #161b24), #121720 65%);
   border: 1px solid #232a36;
   border-inline-start: 2.5px solid var(--roster-color);
   border-radius: 4px;
   font-size: .7rem;
+  overflow: hidden;
 }
+.lab-roster-player:last-child { margin-bottom: 0; }
 .lab-roster-1 .lab-roster-player {
   flex-direction: row-reverse;
   text-align: right;
@@ -1025,17 +1041,18 @@ body:has(.sim-page:not([hidden])) {
   border-inline-end: 2.5px solid var(--roster-color);
 }
 .lab-roster-player.is-out { filter: grayscale(1); opacity: .52; }
-.lab-roster-portrait { width: clamp(24px, 4vw, 35px); aspect-ratio: 1; object-fit: contain; flex: none; }
-.lab-roster-info { display: grid; gap: 2px; flex: 1; min-width: 0; }
-.lab-roster-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.lab-roster-portrait { width: clamp(24px, 3.6vw, 33px); aspect-ratio: 1; object-fit: contain; flex: none; }
+.lab-roster-info { display: grid; grid-template-rows: 22px 14px 14px 12px; gap: 1px; flex: 1; min-width: 0; align-content: center; }
+.lab-roster-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; height: 22px; min-width: 0; }
+.lab-roster-top strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lab-roster-1 .lab-roster-top { flex-direction: row-reverse; }
 .vct-ult-ring {
   position: relative;
   display: grid;
   place-items: center;
   flex: none;
-  width: 26px;
-  height: 26px;
+  width: 22px;
+  height: 22px;
   border-radius: 50%;
   background: radial-gradient(closest-side, #10151d 70%, transparent 72% 100%),
     conic-gradient(var(--roster-color) var(--ult-pct, 0%), #2c3442 0);
@@ -1043,8 +1060,8 @@ body:has(.sim-page:not([hidden])) {
   transition: box-shadow 160ms ease, transform 160ms ease;
 }
 .vct-ult-icon {
-  width: 15px;
-  height: 15px;
+  width: 13px;
+  height: 13px;
   object-fit: contain;
   opacity: .42;
   filter: grayscale(.4) brightness(.9);
@@ -1056,14 +1073,14 @@ body:has(.sim-page:not([hidden])) {
   bottom: -3px;
   display: grid;
   place-items: center;
-  min-width: 13px;
-  height: 13px;
-  padding: 0 3px;
+  min-width: 12px;
+  height: 12px;
+  padding: 0 2px;
   border: 1px solid #ffffff2e;
   border-radius: 999px;
   background: #0b1017;
   color: #e8eef7;
-  font-size: .56rem;
+  font-size: .54rem;
   font-weight: 800;
   line-height: 1;
   font-variant-numeric: tabular-nums;
@@ -1090,7 +1107,7 @@ body:has(.sim-page:not([hidden])) {
   filter: brightness(1.65) contrast(1.15) drop-shadow(0 0 6px #ffffff);
   transform: scale(1.1);
 }
-.lab-roster-equipment { display: flex; flex-wrap: nowrap; align-items: center; gap: 5px; overflow: hidden; }
+.lab-roster-equipment { display: flex; flex-wrap: nowrap; align-items: center; gap: 5px; height: 14px; overflow: hidden; }
 .lab-roster-1 .lab-roster-equipment { justify-content: flex-end; }
 .lab-gear-item { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
 .lab-gear-weapon { margin-inline-end: auto; color: #dbe2ed; }
@@ -1098,17 +1115,27 @@ body:has(.sim-page:not([hidden])) {
 .lab-gear-item img { width: 12px; height: 12px; object-fit: contain; }
 .lab-gear-weapon img { width: 32px; height: 12px; }
 .lab-gear-credits { color: #aeb7c6; font-variant-numeric: tabular-nums; }
-.lab-roster-kit { display: flex; gap: 4px; }
-.lab-roster-kit img { width: 15px; height: 15px; object-fit: contain; }
+.lab-roster-kit { display: flex; align-items: center; gap: 4px; height: 14px; overflow: hidden; }
+.lab-roster-kit img { width: 14px; height: 14px; object-fit: contain; }
 .lab-roster-1 .lab-roster-kit { justify-content: flex-end; }
 .lab-roster-player.is-casting { box-shadow: inset 0 -2px var(--roster-color); }
-.lab-roster-state { color: var(--roster-color); font-weight: 700; }
-.lab-roster-state:empty { display: none; }
+.lab-roster-state {
+  height: 12px;
+  line-height: 12px;
+  color: var(--roster-color);
+  font-size: .62rem;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 @container (min-width: 720px) {
   .lab-playback .sim-radar-body:has(.sim-radar-board) {
     grid-template-columns: minmax(135px, .34fr) minmax(0, 1fr) minmax(135px, .34fr);
-    grid-template-areas: "blue board red" ". calls .";
+    grid-template-areas: "blue board red" "calls calls calls";
   }
+  .lab-playback .sim-radar-board { width: min(100%, clamp(260px, 46vh, 420px)); }
+  .lab-playback .sim-radar-bottom { grid-template-columns: minmax(0, 1.35fr) minmax(240px, 1fr); }
 }
 .sim-radar-board {
   position: relative;
@@ -1127,36 +1154,85 @@ body:has(.sim-page:not([hidden])) {
 .sim-radar-board > p { position: absolute; inset: 45% 10% auto; text-align: center; }
 .sim-radar-image, .sim-radar-trail { position: absolute; inset: 0; width: 100%; height: 100%; }
 .sim-radar-image { opacity: .92; filter: contrast(1.16) brightness(1.04); }
-.sim-radar-killfeed {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  z-index: 5;
+.sim-radar-bottom {
   display: grid;
-  justify-items: end;
-  gap: 3px;
+  grid-template-columns: 1fr;
+  gap: 10px;
+  min-width: 0;
+  align-items: stretch;
+}
+.sim-killfeed-panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  height: clamp(114px, 18vh, 156px);
+  padding: 7px 10px;
+  border: 1px solid var(--radar-border);
+  border-radius: 6px;
+  background: var(--radar-panel);
+  overflow: hidden;
+}
+.sim-killfeed-header {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
   margin: 0;
+  padding-bottom: 5px;
+  border-bottom: 1px solid var(--radar-border);
+  font-size: .8rem;
+}
+.sim-killfeed-header svg { color: var(--vct-atk); }
+.sim-radar-killfeed {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 5px 0 0;
   padding: 0;
   list-style: none;
-  pointer-events: none;
+  overflow: hidden;
+}
+.sim-killfeed-empty {
+  color: #7d889a;
+  font-size: .7rem;
+  font-style: italic;
+  padding: 4px 2px;
 }
 .sim-killfeed-item {
-  display: inline-flex;
+  box-sizing: border-box;
+  display: flex;
   align-items: center;
-  gap: 5px;
-  max-width: min(350px, 88%);
-  padding: 3px 7px;
-  border: 1px solid #ffffff22;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+  padding: 1.5px 6px;
+  border: 1px solid #ffffff1a;
   border-radius: 4px;
-  background: #0b1016de;
+  background: #0d1219;
   font-size: .64rem;
   font-weight: 700;
-  line-height: 1.25;
-  backdrop-filter: blur(3px);
+  line-height: 1.2;
 }
-.sim-killfeed-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 74px; }
-.sim-killfeed-name.is-attack { color: var(--vct-atk); }
-.sim-killfeed-name.is-defense { color: var(--vct-def); }
+.sim-killfeed-actor {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 1 1 0;
+  min-width: 0;
+}
+.sim-killfeed-actor.is-victim { justify-content: flex-end; }
+.sim-killfeed-actor.is-attack { color: var(--vct-atk); }
+.sim-killfeed-actor.is-defense { color: var(--vct-def); }
+.sim-killfeed-avatar {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  object-fit: contain;
+  border-radius: 3px;
+  border: 1px solid currentColor;
+  background: #121821;
+}
+.sim-killfeed-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sim-killfeed-weapon {
   display: inline-flex;
   align-items: center;
@@ -1275,24 +1351,48 @@ body:has(.sim-page:not([hidden])) {
   border-radius: 6px;
   background: var(--radar-panel);
 }
+.lab-playback .sim-radar-commentary,
+.sim-radar-dialog .sim-radar-commentary {
+  display: flex;
+  flex-direction: column;
+  height: clamp(114px, 18vh, 156px);
+  padding: 7px 10px;
+  overflow: hidden;
+}
 .sim-commentary-header {
+  flex: none;
   display: flex;
   align-items: center;
   gap: 6px;
   margin: 0;
-  padding-bottom: 8px;
+  padding-bottom: 6px;
   border-bottom: 1px solid var(--radar-border);
-  font-size: .85rem;
+  font-size: .8rem;
 }
 .sim-commentary-header svg { color: #ffda91; }
-.sim-commentary-log { display: grid; gap: 8px; margin: 9px 0 0; padding: 0; list-style: none; }
+.sim-commentary-log {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 7px 0 0;
+  padding: 0 4px 0 0;
+  list-style: none;
+}
+.lab-playback .sim-commentary-log,
+.sim-radar-dialog .sim-commentary-log {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #d9b46566 transparent;
+}
 .sim-commentary-log:empty { margin-top: 0; }
 .sim-commentary-log li {
   padding-inline-start: 7px;
   border-inline-start: 2px solid #9d7f48;
   color: #e2d6c5;
-  font-size: .77rem;
-  line-height: 1.4;
+  font-size: .74rem;
+  line-height: 1.35;
   overflow-wrap: anywhere;
 }
 .sim-commentary-log li.is-analysis { border-color: #8f7658; }
@@ -1300,7 +1400,7 @@ body:has(.sim-page:not([hidden])) {
 .sim-commentary-log small { display: block; color: #c7a763; font-weight: 700; }
 .sim-commentary-log .is-analysis small { color: #c9ad88; }
 .sim-commentary-log p { margin: 1px 0 0; }
-.sim-radar-inspector { margin-bottom: 12px; padding: 10px; border: 1px solid var(--radar-border); border-radius: 6px; }
+.sim-radar-inspector { margin-bottom: 6px; padding: 5px 9px; border: 1px solid var(--radar-border); border-radius: 6px; font-size: .78rem; }
 .sim-radar-inspector summary { cursor: pointer; }
 .sim-radar-inspector-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .sim-radar-inspector-controls select { max-width: 100%; }
@@ -1433,7 +1533,7 @@ body:has(.sim-page:not([hidden])) {
   .sim-region-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .sim-tabs { flex-wrap: nowrap; overflow-x: auto; }
   .sim-radar-scores { grid-template-columns: 1fr; }
-  .sim-radar-score { order: -1; }
+  .sim-radar-score { order: -1; width: 100%; }
   .sim-radar-side, .sim-radar-side-1 { flex-direction: row; text-align: left; }
   .sim-radar-side-1 .sim-side-team { justify-items: start; }
   .sim-radar-side-1 .sim-team { flex-direction: row; }

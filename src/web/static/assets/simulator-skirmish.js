@@ -19,10 +19,10 @@ const SkirmishSim = (() => {
     };
   }
 
-  async function play({ name = "Sunset", terrain, seed, policyBundle, scenario, tactics = {},
+  async function play({ name = "Sunset", terrain, seed, policyBundle, policy, scenario, tactics = {},
     draft, agentCatalog, tournamentTeams, recordDecisions = !tournamentTeams, progress = () => {}, yieldRound = async () => {} }) {
     if (!maps.includes(name) || !terrain.ready) throw new Error("The selected radar is unavailable.");
-    const { id: policyId, models } = SkirmishPolicy.load(policyBundle);
+    const { id: policyId, models } = policy || SkirmishPolicy.load(policyBundle);
     if (policyBundle.training?.map !== name) throw new Error("The bot policies do not match the selected map.");
     const plans = attackPlans(name);
     if ((tactics.attack && !plans.includes(tactics.attack)) || (tactics.defense && !defensePlans.includes(tactics.defense))) {

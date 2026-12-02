@@ -5,6 +5,7 @@
   const draft = [];
   const choiceHistory = [];
   let catalog;
+  let catalogPromise = null;
   let loading = false;
   let region = "Pacific";
   let choices = [];
@@ -121,12 +122,26 @@
     try { localStorage.setItem(guideKey, "seen"); } catch {}
   }
 
+  function fetchCatalog() {
+    if (catalog) return Promise.resolve(catalog);
+    if (!catalogPromise) {
+      catalogPromise = getJson("/api/simulator").then((data) => {
+        catalog = data;
+        return data;
+      }).catch((error) => {
+        catalogPromise = null;
+        throw error;
+      });
+    }
+    return catalogPromise;
+  }
+
   async function openSimulator() {
     if (catalog || loading) return;
     loading = true;
     loadingPanel("Loading historical rosters and map compositions…");
     try {
-      catalog = await getJson("/api/simulator");
+      catalog = await fetchCatalog();
       await reset();
     } catch (error) {
       catalog = null;
@@ -525,6 +540,7 @@
         options.append(renderFifaCard(person, role, () => {
           choiceHistory.push([...choices]);
           draft.push(person);
+          if (draft.length === 1) preloadTacticalMaps();
           prepareChoices(true);
         }));
       }
@@ -550,6 +566,7 @@
   async function start() {
     loadingPanel("Drawing bracket and simulating group stage with trained bots…");
     try {
+      await preloadTacticalMaps();
       run = model.create(catalog, draft, region);
       groupName = run.groups.find((group) => group.teams.includes(model.userId)).name;
       next = await model.advanceTactical(catalog, run, simulateTournamentMap);
@@ -621,10 +638,14 @@
       if (name === tab) item.setAttribute("aria-current", "page");
       nav.append(item);
     }
-    const active = next ? model.sidesFor(run, next) : selectedReplay?.result.sides;
-    const opponent = active?.find((id) => id !== model.userId);
-    const rightLabel = next ? "Next opponent" : "Series opponent";
-    const right = rosterPanel(run.teams[opponent], rightLabel);
+    const viewingReplay = tab === "Match" && !playing && selectedReplay;
+    const active = viewingReplay
+      ? selectedReplay.result.sides
+      : (next ? model.sidesFor(run, next) : selectedReplay?.result.sides);
+    const opponent = active?.includes(model.userId)
+      ? active.find((id) => id !== model.userId)
+      : active?.[1];
+    const right = rosterPanel(run.teams[opponent], "Opponent");
     const center = node("section", "sim-panel sim-center");
     if (tab === "Groups") renderGroups(center);
     if (tab === "Playoffs") renderPlayoffs(center);
@@ -1002,20 +1023,38 @@
   }
 
   const tacticalMaps = new Map();
-  async function simulateTournamentMap(setup, teams, { replay = false, progress } = {}) {
-    const { name } = setup;
+  function loadTacticalMap(name) {
     if (!tacticalMaps.has(name)) {
       const suffix = name === "Sunset" ? "" : `-${name.toLowerCase()}`;
       const image = new Image();
       image.src = `/vct-images/radar/${name.toLowerCase()}.png`;
       const load = Promise.all([image.decode(), getJson(`/assets/skirmish-weights${suffix}.json?v=champions3`)])
-        .then(([, policyBundle]) => ({ terrain: ChampionsRadar.routePlanner(image, name), policyBundle }));
+        .then(([, policyBundle]) => ({
+          terrain: ChampionsRadar.routePlanner(image, name),
+          policyBundle,
+          policy: SkirmishPolicy.load(policyBundle),
+        }));
       tacticalMaps.set(name, load);
       load.catch(() => tacticalMaps.delete(name));
     }
-    const options = await tacticalMaps.get(name);
-    const map = await SkirmishSim.play({ ...setup, ...options, agentCatalog: catalog.agents,
-      tournamentTeams: teams, progress, yieldRound: () => pause(0) });
+    return tacticalMaps.get(name);
+  }
+
+  function preloadTacticalMaps(names = catalog?.maps || []) {
+    return Promise.allSettled(names.map((name) => loadTacticalMap(name)));
+  }
+
+  async function simulateTournamentMap(setup, teams, { replay = false, progress } = {}) {
+    const options = await loadTacticalMap(setup.name);
+    if (!replay) await pause(0);
+    let stepCount = 0;
+    const yieldRound = replay
+      ? () => (++stepCount % 6 === 0 ? pause(0) : Promise.resolve())
+      : async () => {};
+    const map = await SkirmishSim.play({
+      ...setup, ...options, agentCatalog: catalog.agents,
+      tournamentTeams: teams, progress, yieldRound,
+    });
     if (replay) return map;
     return { name: map.name, rounds: map.rounds, timeline: map.timeline.map(({ kills }) => ({ kills })) };
   }
@@ -1026,16 +1065,14 @@
     playing = true;
     tab = "Match";
     const center = renderRun();
-    const { status, message } = loadingStatus("Drawing maps…");
+    const { status, message } = loadingStatus("Preparing tactical playback…");
     center.append(node("h2", "", fixture.title), status);
     try {
+      await preloadTacticalMaps();
       const result = await model.playTactical(catalog, run, fixture, (setup, teams) =>
         simulateTournamentMap(setup, teams, { replay: true,
           progress: (round) => { message.textContent = `${setup.name} · Simulating round ${round}…`; } }));
-      await pause(650);
       center.append(mapOrder(result.order));
-      message.textContent = "Locking agent compositions…";
-      await pause(650);
       status.remove();
       const playback = node("div", "sim-match-playback");
       center.append(playback);
@@ -1043,7 +1080,8 @@
         const action = await new Promise((resolve) => {
           const radar = makeRadar(map, result, resolve, true);
           playback.replaceChildren(radar.panel);
-          if (location.hash === "#simulator") radar.heading.focus();
+          radar.panel.scrollIntoView({ block: "start", behavior: "smooth" });
+          if (location.hash === "#simulator") radar.heading.focus({ preventScroll: true });
         });
         if (action === "series") break;
         if (action === "skip" || index === result.maps.length - 1) continue;
@@ -1436,5 +1474,16 @@
     else openSimulator();
   }
   document.addEventListener("simulator:open", enterSimulator);
-  if (location.hash === "#simulator") enterSimulator();
+  const warmCatalog = () => { fetchCatalog().catch(() => {}); };
+  document.querySelectorAll('a[data-view-target="simulator"]').forEach((link) => {
+    link.addEventListener("pointerenter", warmCatalog, { once: true });
+    link.addEventListener("focus", warmCatalog, { once: true });
+  });
+  if (location.hash === "#simulator") {
+    enterSimulator();
+  } else if (typeof window.requestIdleCallback === "function") {
+    window.requestIdleCallback(warmCatalog, { timeout: 2500 });
+  } else {
+    window.setTimeout(warmCatalog, 1500);
+  }
 })();

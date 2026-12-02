@@ -39,6 +39,7 @@ LOG = logging.getLogger("vct.web")
 CACHE_TTL_SECONDS = 300
 _TEAM_POWER_CACHE = {}
 _PLAYER_POWER_CACHE = {}
+_SIMULATOR_CACHE = {}
 _CACHE_LOCK = threading.Lock()
 
 
@@ -47,6 +48,7 @@ def clear_caches():
     with _CACHE_LOCK:
         _TEAM_POWER_CACHE.clear()
         _PLAYER_POWER_CACHE.clear()
+        _SIMULATOR_CACHE.clear()
 
 
 def _cached_lookup(cache, key, loader):
@@ -1418,6 +1420,18 @@ def static_response(relative_path, base_directory=STATIC_DIR):
     return 200, path.read_bytes(), content_type
 
 
+def simulator_payload():
+    """Return cached pre-encoded /api/simulator response bytes."""
+    def _build():
+        power = {
+            (year, player["id"]): player["power_score"]
+            for year, players in player_power_by_season(range(2021, 2027)).items()
+            for player in players
+        }
+        return json_response(200, simulator_catalog(ranking_match("m", "t.title", 2021), power))
+    return _cached_lookup(_SIMULATOR_CACHE, "catalog", _build)
+
+
 def get_response(path, query):
     try:
         if path == "/":
@@ -1443,12 +1457,7 @@ def get_response(path, query):
                     cursor.execute("SELECT 1")
             return json_response(200, {"status": "ok", "database": "connected"})
         elif path == "/api/simulator":
-            power = {
-                (year, player["id"]): player["power_score"]
-                for year, players in player_power_by_season(range(2021, 2027)).items()
-                for player in players
-            }
-            return json_response(200, simulator_catalog(ranking_match("m", "t.title", 2021), power))
+            return simulator_payload()
         elif path == "/api/events":
             year = int(query.get("year", ["2026"])[0])
             if not 2021 <= year <= 2026:
