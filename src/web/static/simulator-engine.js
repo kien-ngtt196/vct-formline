@@ -159,7 +159,7 @@ const ChampionsSim = (() => {
       const stats = statLines(teams, picks, map.timeline);
       const scenes = match.id === "GF" ? (map.replays || []).flatMap((round, index) => {
         if (round.ended.reason !== "defuse") return [];
-        return [`Round ${index + 1} · ${teams[round.ended.winner].name} defuses the Spike`];
+        return [`Round ${index + 1} Â· ${teams[round.ended.winner].name} defuses the Spike`];
       }).slice(-3) : [];
       maps.push({ ...map, stats, setup, scenes });
       if (score[won] > match.bestOf / 2) break;

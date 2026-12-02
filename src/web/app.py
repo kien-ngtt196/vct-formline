@@ -1359,6 +1359,8 @@ def static_response(relative_path, base_directory=STATIC_DIR):
     if not path.is_relative_to(base_directory.resolve()) or not path.is_file():
         return json_response(404, {"error": "Not found."})
     content_type = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+    if content_type.startswith("text/") or path.suffix.lower() == ".js":
+        content_type += "; charset=utf-8"
     return 200, path.read_bytes(), content_type
 
 

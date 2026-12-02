@@ -313,7 +313,7 @@ const ChampionsRadar = (() => {
             if (!count) continue;
             const img = node("img");
             img.src = ChampionsUtility.iconUrl(map.stats[side][index].agent, name);
-            img.alt = img.title = name + " · " + count + " at round start";
+            img.alt = img.title = name + " Â· " + count + " at round start";
             kit.append(img);
           }
           const shield = shieldNames[gear.shield];

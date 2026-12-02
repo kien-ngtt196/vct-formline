@@ -350,7 +350,7 @@
         candidates = candidates.filter((team) => !rejected.has(team.id));
       }
       groupName = run.groups.find((group) => group.teams.includes(model.userId)).name;
-      loadingPanel("Simulating the group stage with trained bots…");
+      loadingPanel("Simulating the group stage with trained botsâ€¦");
       next = await model.advanceTactical(catalog, run, simulateTournamentMap);
       renderRun();
     } catch (error) {
@@ -821,7 +821,7 @@
     try {
       const result = await model.playTactical(catalog, run, fixture, (setup, teams) =>
         simulateTournamentMap(setup, teams, { replay: true,
-          progress: (round) => { message.textContent = `${setup.name} · Simulating round ${round}…`; } }));
+          progress: (round) => { message.textContent = `${setup.name} Â· Simulating round ${round}â€¦`; } }));
       await pause(650);
       center.append(mapOrder(result.order));
       message.textContent = "Locking agent compositionsâ€¦";
@@ -847,7 +847,7 @@
       }
       run.results[fixture.id] = result;
       selectedReplay = { fixture, result };
-      loadingPanel("Simulating the other fixtures…");
+      loadingPanel("Simulating the other fixturesâ€¦");
       next = await model.advanceTactical(catalog, run, simulateTournamentMap);
       playing = false;
       renderRun(true);
@@ -966,7 +966,7 @@
       tile.replaceChildren();
       addImage(tile, image, "agent-portrait", "");
       tile.append(node("span", "", name));
-      tile.title = [agentCatalog[agent].role, ...(ChampionsAbilityCatalog[agent] || []).map(ability => ability.name)].join(" · ");
+      tile.title = [agentCatalog[agent].role, ...(ChampionsAbilityCatalog[agent] || []).map(ability => ability.name)].join(" Â· ");
     };
     const fillSlot = (tile, side, index) => {
       const agent = lineups[side][index];
@@ -1102,7 +1102,7 @@
           section.append(node("p", "", [
             side === "attack" ? "Attack" : "Defense", pace, priority[bundle.castPreference?.[side]] || priority.playbook,
             result.heldOut.wins + "/" + result.heldOut.rounds + " test rounds won (baseline " + result.baseline.wins + ")"
-          ].join(" · ")));
+          ].join(" Â· ")));
           if (result.heldOut.enemiesInScan != null) {
             const stats = result.heldOut;
             section.append(node("small", "sim-muted", [
