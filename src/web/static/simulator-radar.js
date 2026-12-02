@@ -103,12 +103,25 @@ const ChampionsRadar = (() => {
       const roster = node("aside", `lab-roster lab-roster-${column}`);
       roster.append(node("h4", "", teams[side].name));
       rosterRows[side] = map.stats[side].map(({ player, agent }, index) => {
-        const entry = agents[map.draft?.[side]?.[index] || agent];
+        const agentId = map.draft?.[side]?.[index] || agent;
+        const entry = agents[agentId];
         const row = node("div", "lab-roster-player");
         if (entry.image) addImage(row, entry.image, "lab-roster-portrait", entry.name);
         const info = node("div", "lab-roster-info");
         const topRow = node("div", "lab-roster-top");
-        const ultRing = label("0", "vct-ult-ring");
+        const ultMeta = (typeof ChampionsAbilityCatalog !== "undefined" ? ChampionsAbilityCatalog[agentId] : null)
+          ?.find((a) => a.slot === "Ultimate");
+        const ultName = ultMeta?.name || "Ultimate";
+        const ultRing = node("span", "vct-ult-ring");
+        if (ultMeta) {
+          const ultImg = node("img", "vct-ult-icon");
+          ultImg.src = ChampionsUtility.iconUrl(agentId, ultMeta.name);
+          ultImg.alt = "";
+          ultImg.addEventListener("error", () => ultImg.remove(), { once: true });
+          ultRing.append(ultImg);
+        }
+        const ultCount = node("span", "vct-ult-count", "0");
+        ultRing.append(ultCount);
         const equipment = label("", "lab-roster-equipment");
         const kit = node("div", "lab-roster-kit");
         const state = label("", "lab-roster-state");
@@ -117,7 +130,7 @@ const ChampionsRadar = (() => {
         info.append(topRow, equipment, kit, state);
         row.append(info);
         roster.append(row);
-        return { row, ultRing, equipment, kit, state };
+        return { row, ultRing, ultCount, ultName, equipment, kit, state };
       });
       rosterPanels[side] = roster;
       body.append(roster);
@@ -571,7 +584,7 @@ const ChampionsRadar = (() => {
         }));
       }
       if (labHud) for (const side of order) {
-        rosterRows[side].forEach(({ row, ultRing, state }, index) => {
+        rosterRows[side].forEach(({ row, ultRing, ultCount, ultName, state }, index) => {
           const path = paths[side]?.[index];
           const out = path?.priorDeath || (path?.death != null && progress >= path.death);
           const action = path?.track.decisions?.[tick]?.state;
@@ -589,8 +602,10 @@ const ChampionsRadar = (() => {
           const pts = ultUsed ? 0 : Math.min(7, basePts + killsSoFar);
           ultRing.style.setProperty("--ult-pct", `${Math.round((pts / 7) * 100)}%`);
           ultRing.classList.toggle("is-ready", pts >= 7);
-          ultRing.textContent = pts >= 7 ? "★" : String(pts);
-          ultRing.title = pts >= 7 ? "Ultimate ready (7/7)" : `Ultimate ${pts}/7`;
+          ultRing.classList.toggle("is-active", Boolean(cast?.kind === "ultimate" && !out));
+          ultCount.textContent = String(pts);
+          ultCount.hidden = pts >= 7;
+          ultRing.title = pts >= 7 ? `${ultName} READY (7/7)` : `${ultName} (${pts}/7)`;
         });
       }
       if (!planner?.ready) return;

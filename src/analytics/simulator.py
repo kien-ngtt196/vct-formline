@@ -70,11 +70,269 @@ def _skill(rating, acs, maps):
     return round(max(0.7, min(1.35, 1 + reliability * (0.7 * (rating - 1) + 0.3 * (acs / 205 - 1)))), 4)
 
 
+KNOWN_IGLS = frozenset({
+    "boaster", "finesse", "saadhak", "johnqt", "valyn", "boostio", "munchkin", "stax",
+    "kingg", "boo", "nobody", "ange1", "nats", "redgar", "berlin", "haodong",
+    "mako", "shahzam", "vanity", "zellsis", "crazyguy", "jamppi", "scream",
+    "koldamenta", "mixwell", "bonecold", "dephh", "runi", "stellar", "nature",
+    "flyuh", "rossy", "klaus", "magnum", "cender", "nukkye", "nzr", "murizzz",
+    "xand", "v1nny", "adverso", "crws", "jessievash", "benkai", "fl1pzjder",
+    "xcurrate", "laz", "crow", "zest", "peri", "nephh", "biank", "yosemite",
+    "flex1n", "sscary", "ethan", "mitch", "khalil", "ex6tenz", "sh1n", "kyu",
+    "verno", "f0rsaken", "mrfalin", "rhyme", "cloud", "melser", "ptc", "vora",
+    "kr1stal", "siufatbb", "coconut", "artzin", "krostaly", "avez", "darker",
+    "wsleo", "rb", "ayrin", "enzo", "blazek1ng",
+})
+
+TEAM_YEAR_IGLS = {
+    ("acend", 2021): "bonecold",
+    ("cloud9", 2021): "vanity",
+    ("crazy raccoon", 2021): "munchkin",
+    ("envy", 2021): "finesse",
+    ("fnatic", 2021): "boaster",
+    ("full sense", 2021): "ptc",
+    ("furia", 2021): "nzr",
+    ("gambit esports", 2021): "redgar",
+    ("keyd stars", 2021): "murizzz",
+    ("krü esports", 2021): "klaus",
+    ("sentinels", 2021): "shahzam",
+    ("team liquid", 2021): "scream",
+    ("team secret", 2021): "jessievash",
+    ("team vikings", 2021): "saadhak",
+    ("vision strikers", 2021): "stax",
+    ("x10 esports", 2021): "crws",
+    ("100 thieves", 2022): "stellar",
+    ("boom esports", 2022): "fl1pzjder",
+    ("edward gaming", 2022): "haodong",
+    ("fnatic", 2022): "boaster",
+    ("funplus phoenix", 2022): "ange1",
+    ("furia", 2022): "nzr",
+    ("kiwoom drx", 2022): "stax",
+    ("krü esports", 2022): "klaus",
+    ("leviatán", 2022): "kingg",
+    ("loud", 2022): "saadhak",
+    ("optic gaming", 2022): "finesse",
+    ("paper rex", 2022): "benkai",
+    ("team liquid", 2022): "scream",
+    ("xerxia esports", 2022): "crws",
+    ("xset", 2022): "dephh",
+    ("zeta division", 2022): "laz",
+    ("bilibili gaming", 2023): "biank",
+    ("edward gaming", 2023): "haodong",
+    ("evil geniuses", 2023): "boostio",
+    ("fnatic", 2023): "boaster",
+    ("funplus phoenix", 2023): "berlin",
+    ("fut esports", 2023): "mrfalin",
+    ("giants gaming", 2023): "rhyme",
+    ("kiwoom drx", 2023): "stax",
+    ("krü esports", 2023): "klaus",
+    ("loud", 2023): "saadhak",
+    ("natus vincere", 2023): "ange1",
+    ("nrg", 2023): "finesse",
+    ("paper rex", 2023): "f0rsaken",
+    ("t1", 2023): "munchkin",
+    ("team liquid", 2023): "redgar",
+    ("zeta division", 2023): "laz",
+    ("bilibili gaming", 2024): "nephh",
+    ("edward gaming", 2024): "nobody",
+    ("fnatic", 2024): "boaster",
+    ("funplus phoenix", 2024): "berlin",
+    ("fut esports", 2024): "mrfalin",
+    ("g2 esports", 2024): "valyn",
+    ("geng", 2024): "munchkin",
+    ("kiwoom drx", 2024): "mako",
+    ("krü esports", 2024): "melser",
+    ("leviatán", 2024): "kingg",
+    ("paper rex", 2024): "f0rsaken",
+    ("sentinels", 2024): "johnqt",
+    ("talon", 2024): "crws",
+    ("team heretics", 2024): "boo",
+    ("team vitality", 2024): "cender",
+    ("trace esports", 2024): "biank",
+    ("bilibili gaming", 2025): "nephh",
+    ("dragon ranger gaming", 2025): "flex1n",
+    ("edward gaming", 2025): "nobody",
+    ("fnatic", 2025): "boaster",
+    ("g2 esports", 2025): "valyn",
+    ("giantx", 2025): "cloud",
+    ("kiwoom drx", 2025): "mako",
+    ("mibr", 2025): "verno",
+    ("nrg", 2025): "ethan",
+    ("paper rex", 2025): "f0rsaken",
+    ("rex regum qeon", 2025): "crazyguy",
+    ("sentinels", 2025): "johnqt",
+    ("team heretics", 2025): "boo",
+    ("team liquid", 2025): "nats",
+    ("xi lai gaming", 2025): "coconut",
+    ("100 thieves", 2026): "vora",
+    ("edward gaming", 2026): "nobody",
+    ("fut esports", 2026): "krostaly",
+    ("g2 esports", 2026): "valyn",
+    ("global esports", 2026): "kr1stal",
+    ("jd gaming", 2026): "berlin",
+    ("karmine corp", 2026): "avez",
+    ("loud", 2026): "darker",
+    ("nongshim redforce", 2026): "rb",
+    ("nrg", 2026): "ethan",
+    ("paper rex", 2026): "f0rsaken",
+    ("t1", 2026): "munchkin",
+    ("team liquid", 2026): "nats",
+    ("team vitality", 2026): "jamppi",
+    ("tyloo", 2026): "siufatbb",
+    ("xi lai gaming", 2026): "wsleo",
+}
+
+
+def _igl_likelihood(entry):
+    """Score how likely a roster member is the primary IGL when unmapped."""
+    role_weights = {
+        "Controller": 1.6,
+        "Initiator": 1.5,
+        "Sentinel": 1.0,
+        "Flex": 0.8,
+        "Duelist": -2.5,
+    }
+    role_score = role_weights.get(entry.get("role"), 0.4)
+    stability = min(entry.get("maps") or 0, 40) * 0.04
+    apr = entry.get("apr")
+    kast = entry.get("kast")
+    fkpr = entry.get("fkpr")
+    footprint = (
+        (float(apr) if apr is not None else 0.25) * 4.0
+        + ((float(kast) if kast is not None else 70.0) / 100.0) * 1.4
+        - (float(fkpr) if fkpr is not None else 0.1) * 5.5
+    )
+    return role_score + stability + footprint
+
+
+def _resolve_team_igls(entries):
+    """Select exactly one primary IGL player_id per (year, team_id) roster."""
+    by_team = defaultdict(list)
+    for entry in entries:
+        by_team[entry["year"], entry["team_id"]].append(entry)
+    resolved = {}
+    for (year, team_id), roster in by_team.items():
+        if not roster:
+            continue
+        team_name = (roster[0].get("team") or "").strip().lower()
+        target_handle = TEAM_YEAR_IGLS.get((team_name, year))
+        chosen = None
+        if target_handle:
+            chosen = next((e for e in roster if (e.get("name") or "").strip().lower() == target_handle), None)
+        if chosen is None:
+            known = [e for e in roster if (e.get("name") or "").strip().lower() in KNOWN_IGLS]
+            if known:
+                chosen = max(
+                    known,
+                    key=lambda e: (
+                        e.get("champs_maps") or 0,
+                        e.get("maps") or 0,
+                        0 if e.get("role") == "Duelist" else 1,
+                        float(e.get("apr") or 0),
+                    ),
+                )
+        if chosen is None:
+            chosen = max(roster, key=_igl_likelihood)
+        resolved[year, team_id] = chosen["pid"]
+    return resolved
+
+
+def _scale(value, low, high, out_low=58, out_high=98, default=75):
+    """Linearly clamp value from [low, high] into [out_low, out_high]."""
+    if value is None:
+        return float(default)
+    span = high - low
+    if span <= 0:
+        return float(default)
+    ratio = max(0.0, min(1.0, (float(value) - low) / span))
+    return out_low + ratio * (out_high - out_low)
+
+
+def _ovr_and_tier(skill):
+    """Map simulator skill into a FIFA OVR score (70-97) and rarity tier."""
+    ovr = int(round(max(70, min(97, 70 + (float(skill) - 0.76) * (27.0 / 0.43)))))
+    if ovr >= 91:
+        tier = "icon"
+    elif ovr >= 85:
+        tier = "masters"
+    elif ovr >= 79:
+        tier = "gold"
+    else:
+        tier = "silver"
+    return ovr, tier
+
+
+def _fifa_substats(metrics, is_igl, is_career_igl=False):
+    """Compute the 6 0-99 FIFA substats and team-relative IGL calling rating."""
+    clamp_stat = lambda val: int(round(max(55, min(99, val))))
+    acs = metrics.get("acs")
+    adr = metrics.get("adr")
+    hs_pct = metrics.get("hs_pct")
+    kd = metrics.get("kd")
+    fkpr = metrics.get("fkpr")
+    fk_pct = metrics.get("fk_pct")
+    apr = metrics.get("apr")
+    kast = metrics.get("kast")
+    dpr = metrics.get("dpr")
+    rating = metrics.get("rating")
+    win_rate = metrics.get("win_rate")
+    close_wr = metrics.get("close_wr")
+    intl_maps = metrics.get("intl_maps") or 0
+    distinct_maps = metrics.get("distinct_maps") or 0
+    role = metrics.get("role")
+
+    frg = clamp_stat(0.55 * _scale(acs, 155, 272) + 0.45 * _scale(adr, 102, 172))
+    aim = clamp_stat(0.45 * _scale(hs_pct, 16, 38, 60, 98) + 0.55 * _scale(kd, 0.72, 1.42))
+    opn = clamp_stat(0.60 * _scale(fkpr, 0.04, 0.22, 55, 98) + 0.40 * _scale(fk_pct, 0.35, 0.68, 58, 98))
+    kast_score = _scale(kast, 61, 80, 60, 98)
+    sup = clamp_stat(0.65 * _scale(apr, 0.15, 0.44, 56, 98) + 0.35 * kast_score)
+    surv = 1.0 - float(dpr) if dpr is not None else None
+    con = clamp_stat(0.45 * kast_score + 0.30 * _scale(surv, 0.16, 0.39, 58, 98) + 0.25 * _scale(rating, 0.75, 1.31))
+
+    wr_score = _scale(win_rate, 0.28, 0.78, 66, 95)
+    close_wr_score = _scale(close_wr, 0.30, 0.75, 68, 96)
+    map_breadth = _scale(distinct_maps, 2, 7, 66, 96)
+
+    if is_igl:
+        raw_igl = (
+            0.35 * wr_score
+            + 0.30 * close_wr_score
+            + 0.15 * map_breadth
+            + 0.15 * kast_score
+            + min(7.5, float(intl_maps) * 0.45)
+        )
+        igl_stat = int(round(max(76, min(98, raw_igl))))
+        igl_score = igl_stat
+    else:
+        if role == "Duelist":
+            listener_base = _scale(kast, 61, 80, 44, 58, default=50) + _scale(apr, 0.14, 0.36, 0, 5, default=2)
+        else:
+            listener_base = _scale(kast, 61, 80, 50, 64, default=56) + _scale(apr, 0.16, 0.42, 0, 5, default=2)
+        if is_career_igl:
+            listener_base += 4.0
+        igl_stat = int(round(max(45, min(72, listener_base))))
+        igl_score = None
+
+    return {
+        "FRG": frg,
+        "AIM": aim,
+        "OPN": opn,
+        "SUP": sup,
+        "CON": con,
+        "IGL": igl_stat,
+    }, igl_score
+
+
 def simulator_catalog(early_match_filter, season_power):
     with connect() as db, db.cursor() as cursor:
         cursor.execute(f"""
             WITH played AS MATERIALIZED (
-                SELECT g.id AS game_id, s.year, t.title ~* '^Valorant Champions 20' AS champions
+                SELECT g.id AS game_id, s.year, t.title ~* '^Valorant Champions 20' AS champions,
+                       GREATEST(1, COALESCE(g.team1_score, 0) + COALESCE(g.team2_score, 0)) AS rounds,
+                       t.title ~* '(^Valorant Champions 20|masters|lock//in)' AS intl,
+                       ABS(g.team1_score - g.team2_score) <= 3 AS close_map,
+                       m.team1_id, m.team2_id, g.team1_score, g.team2_score,
+                       lower(split_part(trim(g.map_name), ' ', 1)) AS map_key
                 FROM games g JOIN matches m ON m.id = g.match_id
                 JOIN tournaments t ON t.id = m.tournament_id JOIN seasons s ON s.season_id = t.season_id
                 WHERE t.tier = 'tier1' AND s.year BETWEEN 2021 AND 2026
@@ -88,8 +346,27 @@ def simulator_catalog(early_match_filter, season_power):
                        COUNT(DISTINCT stats.game_id) FILTER (WHERE champions) AS champs_maps,
                        AVG(stats.rating) AS rating, AVG(stats.acs) AS acs,
                        AVG(stats.headshot_percentage) AS hs_pct,
+                       AVG(stats.adr) AS adr,
+                       AVG(stats.kast_percentage) AS kast,
                        SUM(stats.kills) AS kills,
                        SUM(stats.deaths) AS deaths,
+                       SUM(stats.assists) AS assists,
+                       SUM(stats.first_kills) AS first_kills,
+                       SUM(stats.first_deaths) AS first_deaths,
+                       SUM(played.rounds) AS rounds,
+                       COUNT(DISTINCT played.game_id) FILTER (WHERE played.intl) AS intl_maps,
+                       COUNT(DISTINCT played.map_key) AS distinct_maps,
+                       COUNT(DISTINCT played.game_id) FILTER (
+                           WHERE (stats.team_id = played.team1_id AND played.team1_score > played.team2_score)
+                              OR (stats.team_id = played.team2_id AND played.team2_score > played.team1_score)
+                       ) AS map_wins,
+                       COUNT(DISTINCT played.game_id) FILTER (WHERE played.close_map) AS close_maps,
+                       COUNT(DISTINCT played.game_id) FILTER (
+                           WHERE played.close_map AND (
+                               (stats.team_id = played.team1_id AND played.team1_score > played.team2_score)
+                               OR (stats.team_id = played.team2_id AND played.team2_score > played.team1_score)
+                           )
+                       ) AS close_wins,
                        ARRAY_AGG(stats.agent) AS agents
                 FROM played JOIN player_stats stats ON stats.game_id = played.game_id
                 WHERE stats.player_id IS NOT NULL AND stats.team_id IS NOT NULL
@@ -156,9 +433,11 @@ def simulator_catalog(early_match_filter, season_power):
 
     bundled_players = _bundled_assets("players")
     bundled_teams = _bundled_assets("teams")
-    versions = {}
-    champ_rosters = defaultdict(list)
-    for year, pid, team_id, maps, champs_maps, rating, acs, hs_pct, kills, deaths, picks, name, image, local, team, logo, logo_local in stats:
+    parsed_entries = []
+    for (year, pid, team_id, maps, champs_maps, rating, acs, hs_pct, adr, kast,
+         kills, deaths, assists, first_kills, first_deaths, rounds, intl_maps,
+         distinct_maps, map_wins, close_maps, close_wins,
+         picks, name, image, local, team, logo, logo_local) in stats:
         role = agent_profile(picks)["role"]
         preferences = Counter(re.sub(r"[^a-z0-9]", "", pick.lower()) for pick in picks if pick)
         power_score = season_power.get((year, pid))
@@ -167,20 +446,90 @@ def simulator_catalog(early_match_filter, season_power):
                  else _skill(rating, acs, maps))
         bundled = bundled_players.get(pid) or f"/assets/players/{pid}_{Path(urlsplit(image or '').path).name}"
         media = _media(local, image, bundled=bundled)
+        team_logo = _media(logo_local, logo, bundled=bundled_teams.get(team_id))
+        kd_val = (float(kills) / float(deaths)) if kills is not None and deaths else None
+        fk_total = (first_kills or 0) + (first_deaths or 0)
+        fkpr = (float(first_kills) / float(rounds)) if first_kills is not None and rounds else None
+        fk_pct = (float(first_kills) / float(fk_total)) if first_kills is not None and fk_total else None
+        apr = (float(assists) / float(rounds)) if assists is not None and rounds else None
+        dpr = (float(deaths) / float(rounds)) if deaths is not None and rounds else None
+        win_rate = ((float(map_wins or 0) + 1.5) / (float(maps) + 3.0)) if maps else None
+        close_wr = ((float(close_wins or 0) + 2.0) / (float(close_maps or 0) + 4.0))
+        ovr, tier = _ovr_and_tier(skill)
+        parsed_entries.append({
+            "year": year, "pid": pid, "team_id": team_id, "team": team,
+            "name": name, "maps": maps, "champs_maps": champs_maps,
+            "role": role, "skill": skill, "power_score": power_score,
+            "ovr": ovr, "tier": tier, "media": media, "team_logo": team_logo,
+            "preferences": preferences, "rating": rating, "acs": acs, "adr": adr,
+            "kast": kast, "hs_pct": hs_pct, "kd_val": kd_val, "map_wins": map_wins,
+            "fkpr": fkpr, "fk_pct": fk_pct, "apr": apr, "dpr": dpr,
+            "win_rate": win_rate, "close_wr": close_wr,
+            "intl_maps": intl_maps, "distinct_maps": distinct_maps,
+        })
+
+    team_igls = _resolve_team_igls(parsed_entries)
+    by_team_entries = defaultdict(list)
+    for entry in parsed_entries:
+        by_team_entries[entry["year"], entry["team_id"]].append(entry)
+
+    team_primary_igl_stat = {}
+    for (year, team_id), roster in by_team_entries.items():
+        igl_pid = team_igls.get((year, team_id))
+        igl_entry = next((e for e in roster if e["pid"] == igl_pid), None)
+        if igl_entry is not None:
+            igl_stats, _ = _fifa_substats(igl_entry, is_igl=True)
+            team_primary_igl_stat[year, team_id] = igl_stats["IGL"]
+
+    versions = {}
+    champ_rosters = defaultdict(list)
+    for entry in parsed_entries:
+        year = entry["year"]
+        pid = entry["pid"]
+        team_id = entry["team_id"]
+        name = entry["name"]
+        role = entry["role"]
+        maps = entry["maps"]
+        champs_maps = entry["champs_maps"]
+        is_igl = team_igls.get((year, team_id)) == pid
+        is_career_igl = (name or "").strip().lower() in KNOWN_IGLS
+        substats, igl_score = _fifa_substats(
+            {
+                "acs": entry["acs"], "adr": entry["adr"], "hs_pct": entry["hs_pct"],
+                "kd": entry["kd_val"], "fkpr": entry["fkpr"], "fk_pct": entry["fk_pct"],
+                "apr": entry["apr"], "kast": entry["kast"], "dpr": entry["dpr"],
+                "rating": entry["rating"], "win_rate": entry["win_rate"],
+                "close_wr": entry["close_wr"], "intl_maps": entry["intl_maps"],
+                "distinct_maps": entry["distinct_maps"], "role": role,
+            },
+            is_igl=is_igl,
+            is_career_igl=is_career_igl,
+        )
+        if not is_igl and (year, team_id) in team_primary_igl_stat:
+            max_listener = max(45, min(72, team_primary_igl_stat[year, team_id] - 14))
+            substats["IGL"] = max(45, min(substats["IGL"], max_listener))
+
+        media = entry["media"]
+        team_logo = entry["team_logo"]
         player = {
             "id": pid, "year": year, "name": name, "image": media,
-            "team": team, "role": role, "skill": skill, "power_score": power_score,
-            "rating": round(float(rating), 2) if rating is not None else None,
-            "acs": round(float(acs)) if acs is not None else None,
-            "hs_pct": round(float(hs_pct), 1) if hs_pct is not None else None,
-            "kd": round(float(kills) / float(deaths), 2) if kills is not None and deaths else None,
+            "team": entry["team"], "team_logo": team_logo, "role": role,
+            "skill": entry["skill"], "power_score": entry["power_score"],
+            "ovr": entry["ovr"], "tier": entry["tier"], "substats": substats,
+            "is_igl": is_igl, "igl_score": igl_score,
+            "rating": round(float(entry["rating"]), 2) if entry["rating"] is not None else None,
+            "acs": round(float(entry["acs"])) if entry["acs"] is not None else None,
+            "adr": round(float(entry["adr"])) if entry["adr"] is not None else None,
+            "kast": round(float(entry["kast"]), 1) if entry["kast"] is not None else None,
+            "hs_pct": round(float(entry["hs_pct"]), 1) if entry["hs_pct"] is not None else None,
+            "kd": round(entry["kd_val"], 2) if entry["kd_val"] is not None else None,
+            "win_rate": round(100.0 * float(entry["map_wins"] or 0) / float(maps), 1) if maps else None,
             "has_local_image": any(src.startswith("/assets/") for src in media),
-            "agents": [agent for agent, _ in preferences.most_common() if agent in catalog][:6],
+            "agents": [agent for agent, _ in entry["preferences"].most_common() if agent in catalog][:6],
         }
         if role and maps >= 10 and player["image"]:
             versions.setdefault((year, pid), player)
         if champs_maps >= 2:
-            team_logo = _media(logo_local, logo, bundled=bundled_teams.get(team_id))
             champ_rosters[year, team_id].append((champs_maps, maps, player, team_logo))
 
     draft = defaultdict(list)

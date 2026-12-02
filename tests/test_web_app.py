@@ -5,6 +5,7 @@ from unittest.mock import MagicMock, patch
 from starlette.requests import Request
 
 import app as asgi_app
+from src.analytics import simulator as sim_analytics
 from src.web import app as web_app
 
 
@@ -163,6 +164,62 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertIn(b"5v5 Lab", body)
         self.assertIn(b"skirmish-workspace", body)
+
+    def test_fifa_card_ovr_tier_and_substats_calibration(self):
+        self.assertEqual(sim_analytics._ovr_and_tier(1.188), (97, "icon"))
+        self.assertEqual(sim_analytics._ovr_and_tier(1.099), (91, "icon"))
+        self.assertEqual(sim_analytics._ovr_and_tier(0.919), (80, "gold"))
+        self.assertEqual(sim_analytics._ovr_and_tier(0.80), (73, "silver"))
+
+        full_metrics = {
+            "acs": 248, "adr": 158, "hs_pct": 31.5, "kd": 1.24,
+            "fkpr": 0.16, "fk_pct": 0.58, "apr": 0.34, "kast": 75.5,
+            "dpr": 0.65, "rating": 1.21, "win_rate": 0.68, "close_wr": 0.64,
+            "intl_maps": 18, "distinct_maps": 7, "role": "Controller",
+        }
+        igl_stats, igl_score = sim_analytics._fifa_substats(full_metrics, True)
+        non_igl_stats, non_igl_score = sim_analytics._fifa_substats(
+            {**full_metrics, "role": "Duelist"}, False
+        )
+        self.assertEqual(set(igl_stats), {"FRG", "AIM", "OPN", "SUP", "CON", "IGL"})
+        for val in igl_stats.values():
+            self.assertGreaterEqual(val, 55)
+            self.assertLessEqual(val, 99)
+        self.assertIsNotNone(igl_score)
+        self.assertGreaterEqual(igl_score, 76)
+        self.assertLessEqual(igl_score, 98)
+        self.assertIsNone(non_igl_score)
+        self.assertLessEqual(non_igl_stats["IGL"], 72)
+        self.assertGreaterEqual(igl_stats["IGL"], non_igl_stats["IGL"] + 14)
+
+        sparse_stats, sparse_igl = sim_analytics._fifa_substats({}, False)
+        self.assertEqual(set(sparse_stats), {"FRG", "AIM", "OPN", "SUP", "CON", "IGL"})
+        self.assertIsNone(sparse_igl)
+        for key, val in sparse_stats.items():
+            self.assertGreaterEqual(val, 45 if key == "IGL" else 55)
+            self.assertLessEqual(val, 99)
+
+    def test_team_igl_resolution_selects_one_primary_per_team_season(self):
+        entries = [
+            {"year": 2021, "team_id": 10, "team": "gambit esports", "pid": 1, "name": "redgar",
+             "role": "Controller", "maps": 30, "champs_maps": 10, "apr": 0.34, "kast": 74.0, "fkpr": 0.08},
+            {"year": 2021, "team_id": 10, "team": "gambit esports", "pid": 2, "name": "nats",
+             "role": "Sentinel", "maps": 30, "champs_maps": 10, "apr": 0.25, "kast": 76.0, "fkpr": 0.09},
+            {"year": 2021, "team_id": 10, "team": "gambit esports", "pid": 3, "name": "chronicle",
+             "role": "Initiator", "maps": 30, "champs_maps": 10, "apr": 0.31, "kast": 77.0, "fkpr": 0.10},
+            {"year": 2025, "team_id": 20, "team": "team liquid", "pid": 2, "name": "nats",
+             "role": "Flex", "maps": 25, "champs_maps": 6, "apr": 0.28, "kast": 75.0, "fkpr": 0.08},
+            {"year": 2025, "team_id": 20, "team": "team liquid", "pid": 4, "name": "kamo",
+             "role": "Duelist", "maps": 25, "champs_maps": 6, "apr": 0.17, "kast": 70.0, "fkpr": 0.16},
+            {"year": 2024, "team_id": 30, "team": "unmapped squad", "pid": 5, "name": "duelist1",
+             "role": "Duelist", "maps": 28, "champs_maps": 0, "apr": 0.16, "kast": 70.0, "fkpr": 0.18},
+            {"year": 2024, "team_id": 30, "team": "unmapped squad", "pid": 6, "name": "caller1",
+             "role": "Controller", "maps": 28, "champs_maps": 0, "apr": 0.36, "kast": 75.0, "fkpr": 0.06},
+        ]
+        resolved = sim_analytics._resolve_team_igls(entries)
+        self.assertEqual(resolved[2021, 10], 1)
+        self.assertEqual(resolved[2025, 20], 2)
+        self.assertEqual(resolved[2024, 30], 6)
 
 
 if __name__ == "__main__":

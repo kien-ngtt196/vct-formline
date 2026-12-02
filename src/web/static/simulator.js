@@ -195,19 +195,168 @@
     renderDraft(focus);
   }
 
-  function identity(person, label) {
+  const ROLE_CODE = {
+    Duelist: "DUE",
+    Controller: "CON",
+    Initiator: "INI",
+    Sentinel: "SEN",
+    Flex: "FLX",
+  };
+  const TIER_LABEL = {
+    icon: "Champions Icon",
+    masters: "Masters Rare",
+    gold: "Tier-1 Gold",
+    silver: "Challenger",
+  };
+
+  function roleIconSpan(role) {
+    const key = String(role || "").trim().toLowerCase();
+    if (!["duelist", "controller", "initiator", "sentinel", "flex"].includes(key)) return null;
+    const icon = node("span", "role-icon");
+    icon.style.setProperty("--role-image", `url("/assets/roles/${key}.svg")`);
+    icon.setAttribute("aria-hidden", "true");
+    return icon;
+  }
+
+  function cardData(person) {
+    const skill = Number(person.skill ?? 0.92);
+    const ovr = person.ovr ?? Math.round(Math.max(70, Math.min(97, 70 + (skill - 0.76) * (27 / 0.43))));
+    const tier = person.tier || (ovr >= 91 ? "icon" : ovr >= 85 ? "masters" : ovr >= 79 ? "gold" : "silver");
+    const scale = (value, lo, hi, outLo = 58, outHi = 98, fallback = 75) => {
+      if (value == null) return fallback;
+      const ratio = Math.max(0, Math.min(1, (Number(value) - lo) / (hi - lo)));
+      return Math.round(outLo + ratio * (outHi - outLo));
+    };
+    const isIgl = Boolean(person.is_igl);
+    const fallbackIgl = isIgl
+      ? Math.min(98, Math.max(76, scale(person.rating, 0.75, 1.30, 76, 95)))
+      : scale(person.rating, 0.72, 1.28, 48, 66, 56);
+    const rawSubs = person.substats;
+    const substats = rawSubs ? {
+      ...rawSubs,
+      IGL: rawSubs.IGL ?? rawSubs.TAC ?? fallbackIgl,
+    } : {
+      FRG: scale(person.acs, 155, 272),
+      AIM: Math.round(0.45 * scale(person.hs_pct, 16, 38, 60, 98) + 0.55 * scale(person.kd, 0.72, 1.42)),
+      OPN: scale(person.acs, 160, 268, 60, 95),
+      SUP: scale(person.rating, 0.78, 1.28, 62, 94),
+      CON: scale(person.rating, 0.75, 1.31, 60, 96),
+      IGL: fallbackIgl,
+    };
+    return {
+      ovr,
+      tier,
+      substats,
+      isIgl,
+      iglScore: person.igl_score ?? (isIgl ? Math.max(76, substats.IGL) : null),
+    };
+  }
+
+  function cardTooltip(person, meta) {
+    const subs = ["FRG", "AIM", "OPN", "SUP", "CON", "IGL"]
+      .map((key) => `${key} ${meta.substats[key] ?? "--"}`).join(" · ");
+    return `${meta.ovr} OVR (${TIER_LABEL[meta.tier] || ""}) · ${subs}`;
+  }
+
+  function teamIgl(roster) {
+    if (!roster?.length) return null;
+    return roster.reduce((best, player) => {
+      if (!best) return player;
+      const a = cardData(player);
+      const b = cardData(best);
+      if (a.substats.IGL !== b.substats.IGL) return a.substats.IGL > b.substats.IGL ? player : best;
+      return a.ovr > b.ovr ? player : best;
+    }, null);
+  }
+
+  function renderMiniRosterCard(person, subtitleNode, isTeamIgl = false) {
+    const meta = cardData(person);
+    const card = node("div", "fut-roster-card");
+    card.dataset.tier = meta.tier;
+    card.title = cardTooltip(person, meta);
+
+    const ovr = node("span", "fut-roster-ovr", String(meta.ovr));
+    ovr.dataset.tier = meta.tier;
+
     const item = node("div", "sim-identity");
     addImage(item, person.image, "sim-avatar", "");
     const text = node("div");
+    const heading = node("div", "fut-slot-heading");
+    heading.append(node("strong", "", person.name));
+    if (isTeamIgl) {
+      const iglChip = node("span", "fut-mini-igl", "IGL");
+      iglChip.title = `Team IGL · IGL ${meta.substats.IGL}`;
+      heading.append(iglChip);
+    }
+    const detail = node("small");
+    detail.append(subtitleNode);
+    text.append(heading, detail);
+    item.append(text);
+
+    card.append(ovr, item);
+    return card;
+  }
+
+  function teamRating(team) {
+    const roster = team?.roster || [];
+    if (!roster.length) return null;
+    const avg = Math.round(roster.reduce((sum, p) => sum + cardData(p).ovr, 0) / roster.length);
+    const tier = avg >= 91 ? "icon" : avg >= 85 ? "masters" : avg >= 79 ? "gold" : "silver";
+    return { avg, tier, igl: teamIgl(roster) };
+  }
+
+  function identity(person, label, showCardMeta = false) {
+    const item = node("div", "sim-identity");
+    addImage(item, person.image, "sim-avatar", "");
+    const text = node("div");
+    const heading = node("div", "fut-slot-heading");
+    heading.append(node("strong", "", person.name));
+    if (showCardMeta) {
+      const meta = cardData(person);
+      const ovrPill = node("span", "fut-mini-ovr", String(meta.ovr));
+      ovrPill.dataset.tier = meta.tier;
+      heading.append(ovrPill);
+      if (meta.isIgl) {
+        const iglChip = node("span", "fut-mini-igl", "IGL");
+        iglChip.title = `Primary team IGL · Calling ${meta.iglScore}`;
+        heading.append(iglChip);
+      }
+    }
     const detail = node("small");
     detail.append(label);
-    text.append(node("strong", "", person.name), detail);
+    text.append(heading, detail);
     item.append(text);
     return item;
   }
 
+  function squadSummary() {
+    const summary = node("div", "fut-squad-summary");
+    const ovrValues = draft.map((person) => cardData(person).ovr);
+    const avgOvr = ovrValues.length
+      ? Math.round(ovrValues.reduce((sum, val) => sum + val, 0) / ovrValues.length)
+      : null;
+    const ovrBox = node("div", "fut-squad-stat");
+    ovrBox.append(
+      node("small", "", "Squad OVR"),
+      node("strong", "", avgOvr != null ? String(avgOvr) : "--"),
+    );
+
+    const leader = teamIgl(draft);
+    const iglBox = node("div", "fut-squad-stat");
+    const iglValue = node(
+      "span",
+      `fut-squad-igl${leader ? " is-active" : ""}`,
+      leader ? `${leader.name} · ${cardData(leader).substats.IGL}` : "--",
+    );
+    iglValue.title = "Team shotcaller (highest IGL stat on roster)";
+    iglBox.append(node("small", "", "Team IGL"), iglValue);
+    summary.append(ovrBox, iglBox);
+    return summary;
+  }
+
   function draftRoster() {
     const list = node("ol", "sim-draft-roster");
+    const igl = teamIgl(draft);
     model.roles.forEach((role, index) => {
       const item = node("li");
       const label = node("small");
@@ -215,7 +364,7 @@
       item.append(label);
       if (draft[index]) {
         const person = draft[index];
-        item.append(identity(person, [person.year, person.team].filter(Boolean).join(" · ")));
+        item.append(renderMiniRosterCard(person, [person.year, person.team].filter(Boolean).join(" · "), person === igl));
       } else {
         item.append(node("span", "sim-empty", index === draft.length ? "Selecting now" : "Open slot"));
       }
@@ -224,32 +373,107 @@
     return list;
   }
 
-  function draftStars(player) {
-    // Each five-point step in season power adds half a star.
-    const thresholds = [0.80, 0.85, 0.90, 0.95, 1.00, 1.05, 1.10, 1.15];
-    const rating = 1 + 0.5 * thresholds.filter((threshold) => player.skill >= threshold).length;
-    const stars = node("span", "sim-stars");
-    stars.setAttribute("role", "img");
-    stars.setAttribute("aria-label", `Simulator strength: ${rating} out of 5 stars`);
-    const formDetail = [
-      player.acs != null ? `${Math.round(player.acs)} ACS` : null,
-      player.rating != null ? `${Number(player.rating).toFixed(2)} Rating` : null,
-    ].filter(Boolean).join(" · ");
-    stars.title = formDetail ? `${formDetail} · ${rating} out of 5 stars` : stars.getAttribute("aria-label");
-    for (let index = 0; index < 5; index++) {
-      const star = lineGraphic("0 0 24 24", "m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9z");
-      if (index + 0.5 === rating) {
-        const half = node("span", "sim-star-half");
-        const fill = star.cloneNode(true);
-        fill.classList.add("sim-star-filled");
-        half.append(star, fill);
-        stars.append(half);
-      } else {
-        if (index + 1 <= rating) star.classList.add("sim-star-filled");
-        stars.append(star);
-      }
+  function renderFifaCard(person, activeRole, onPick) {
+    const { ovr, tier, substats, isIgl, iglScore } = cardData(person);
+    const roleCode = ROLE_CODE[person.role] || "FLX";
+    const cardButton = button("", onPick, "fut-card-btn");
+    cardButton.dataset.tier = tier;
+    cardButton.setAttribute("aria-label", [
+      person.name,
+      `${ovr} OVR`,
+      TIER_LABEL[tier] || "Card",
+      person.role,
+      person.team,
+      person.year,
+      isIgl ? `Primary IGL ${substats.IGL}` : `IGL ${substats.IGL}`,
+    ].filter(Boolean).join(", "));
+
+    const card = node("div", "fut-card");
+    const top = node("div", "fut-top");
+
+    const rail = node("div", "fut-rail");
+    const roleTag = node("span", "fut-role");
+    const roleIcon = roleIconSpan(person.role);
+    if (roleIcon) roleTag.append(roleIcon);
+    roleTag.append(roleCode);
+    roleTag.title = person.role || "Flex";
+
+    rail.append(
+      node("span", "fut-ovr", String(ovr)),
+      roleTag,
+      node("span", "fut-rail-rule"),
+    );
+
+    const club = node("div", "fut-club");
+    if (person.team_logo?.length) {
+      addImage(club, person.team_logo, "fut-club-logo", person.team || "");
+    } else if (person.team) {
+      club.append(node("span", "fut-club-fallback", person.team.slice(0, 3).toUpperCase()));
     }
-    return stars;
+    rail.append(club);
+
+    if (person.year) {
+      rail.append(node("span", "fut-season", `'${String(person.year).slice(-2)}`));
+    }
+    if (isIgl) {
+      const iglBadge = node("span", "fut-igl-badge", "IGL");
+      iglBadge.title = `Primary team IGL · Calling ${iglScore}`;
+      rail.append(iglBadge);
+    }
+
+    const portraitWrap = node("div", "fut-portrait-wrap");
+    addImage(portraitWrap, person.image, "fut-portrait", "");
+    top.append(rail, portraitWrap);
+
+    const nameplate = node("div", "fut-nameplate");
+    nameplate.append(node("strong", "fut-name", person.name));
+    const subtitle = [person.team, activeRole === "Flex" ? person.role : null].filter(Boolean).join(" · ");
+    if (subtitle) nameplate.append(node("small", "fut-team-line", subtitle));
+
+    const stats = node("div", "fut-stats");
+    const rawDetail = [
+      person.acs != null ? `${Math.round(person.acs)} ACS` : null,
+      person.adr != null ? `${Math.round(person.adr)} ADR` : null,
+      person.hs_pct != null ? `${Math.round(person.hs_pct)}% HS` : null,
+      person.kd != null ? `${Number(person.kd).toFixed(2)} K/D` : null,
+      person.kast != null ? `${Math.round(person.kast)}% KAST` : null,
+      person.win_rate != null ? `${Math.round(person.win_rate)}% WR` : null,
+    ].filter(Boolean).join(" · ");
+    if (rawDetail) stats.title = rawDetail;
+
+    const addStatColumn = (keys) => {
+      const col = node("div", "fut-stat-col");
+      for (const key of keys) {
+        const val = substats[key] ?? 75;
+        const row = node("div", `fut-stat-row${val >= 90 ? " is-elite" : ""}`);
+        if (key === "IGL") {
+          row.title = isIgl
+            ? `Primary team IGL (${val}) — calls rounds, tempo, and mid-round adaptations`
+            : `Support/listener calling (${val}) under team's primary IGL`;
+        }
+        row.append(node("span", "fut-stat-val", String(val)), node("span", "fut-stat-key", key));
+        col.append(row);
+      }
+      return col;
+    };
+    stats.append(addStatColumn(["FRG", "AIM", "OPN"]), addStatColumn(["SUP", "CON", "IGL"]));
+
+    const footer = node("div", "fut-footer");
+    const agentsRow = node("div", "fut-footer-agents");
+    const topAgents = (person.agents || []).filter((id) => catalog.agents?.[id]?.image).slice(0, 3);
+    for (const id of topAgents) {
+      const agent = catalog.agents[id];
+      const wrap = node("span");
+      wrap.title = agent.name;
+      addImage(wrap, agent.image, "agent-portrait", agent.name);
+      agentsRow.append(wrap);
+    }
+    const tierTag = node("span", "fut-tier-tag", TIER_LABEL[tier] || "");
+    footer.append(agentsRow, tierTag);
+
+    card.append(top, nameplate, stats, footer);
+    cardButton.append(card);
+    return cardButton;
   }
 
   function regionPicker() {
@@ -289,7 +513,7 @@
     const role = model.roles[draft.length];
     const layout = node("div", "sim-draft");
     const lineup = node("aside", "sim-panel");
-    lineup.append(node("h2", "", "Your lineup"), draftRoster());
+    lineup.append(node("h2", "", "Your lineup"), squadSummary(), draftRoster());
     const main = node("section", "sim-panel");
     const heading = node("h2");
     heading.append(role ? roleBadge(role, `Choose your ${role.toLowerCase()}`) : "Enter Champions");
@@ -298,62 +522,11 @@
     if (role) {
       const options = node("div", "sim-options");
       for (const person of choices) {
-        const card = button("", () => {
+        options.append(renderFifaCard(person, role, () => {
           choiceHistory.push([...choices]);
           draft.push(person);
           prepareChoices(true);
-        }, "sim-option");
-        addImage(card, person.image, "sim-option-photo", "");
-        const label = node("div", "sim-option-label");
-        if (person.year) label.append(node("span", "sim-year", String(person.year)));
-        label.append(node("strong", "", person.name), node("small", "", person.team));
-        if (role === "Flex") {
-          const playerRole = node("small");
-          playerRole.append(roleBadge(person.role));
-          label.append(playerRole);
-        }
-        const statBadges = [];
-        if (person.acs != null) {
-          statBadges.push({ key: "ACS", value: String(Math.round(person.acs)), title: "Average Combat Score" });
-        }
-        if (person.hs_pct != null) {
-          statBadges.push({
-            key: "HS%",
-            value: `${Math.round(person.hs_pct)}%`,
-            title: `Headshot percentage: ${Number(person.hs_pct).toFixed(1)}%`,
-          });
-        }
-        if (person.rating != null) {
-          statBadges.push({ key: "Rating", value: Number(person.rating).toFixed(2), title: "VLR Rating" });
-        }
-        if (person.kd != null) {
-          statBadges.push({ key: "K/D", value: Number(person.kd).toFixed(2), title: "Kill/Death ratio" });
-        }
-        if (statBadges.length) {
-          const statsRow = node("div", "sim-option-stats");
-          for (const stat of statBadges) {
-            const chip = node("span", "sim-stat-chip");
-            chip.title = stat.title;
-            chip.append(node("span", "sim-stat-key", stat.key), node("strong", "sim-stat-val", stat.value));
-            statsRow.append(chip);
-          }
-          label.append(statsRow);
-        }
-        const topAgents = (person.agents || []).filter((id) => catalog.agents?.[id]?.image).slice(0, 3);
-        if (topAgents.length) {
-          const agentsRow = node("div", "sim-option-agents");
-          for (const id of topAgents) {
-            const agent = catalog.agents[id];
-            const wrap = node("span");
-            wrap.title = agent.name;
-            addImage(wrap, agent.image, "agent-portrait", agent.name);
-            agentsRow.append(wrap);
-          }
-          label.append(agentsRow);
-        }
-        label.append(draftStars(person));
-        card.append(label);
-        options.append(card);
+        }));
       }
       main.append(options);
       if (!choices.length) main.append(node("p", "sim-muted", "No options available for this slot."));
@@ -398,7 +571,15 @@
     }
     addImage(item, team.logo, "sim-team-logo", "");
     const text = node("div");
-    text.append(node("strong", "", team.name));
+    const heading = node("div", "fut-slot-heading");
+    heading.append(node("strong", "", team.name));
+    const rating = teamRating(team);
+    if (rating) {
+      const ovrPill = node("span", "fut-mini-ovr fut-team-ovr", `${rating.avg} OVR`);
+      ovrPill.dataset.tier = rating.tier;
+      heading.append(ovrPill);
+    }
+    text.append(heading);
     const detail = [team.year, team.region, extra].filter(Boolean).join(" · ");
     if (detail) text.append(node("small", "", detail));
     item.append(text);
@@ -410,11 +591,12 @@
     panel.append(node("h2", "", label), teamIdentity(team));
     if (!team) return panel;
     const list = node("ul", "sim-roster-list");
+    const igl = teamIgl(team.roster);
     for (const person of team.roster) {
       const item = node("li");
-      const label = roleBadge(person.slot || person.role);
-      if (person.year) label.append(` · ${person.year}`);
-      item.append(identity(person, label));
+      const roleLabel = roleBadge(person.slot || person.role);
+      if (person.year) roleLabel.append(` · ${person.year}`);
+      item.append(renderMiniRosterCard(person, roleLabel, person === igl));
       list.append(item);
     }
     panel.append(list);
@@ -518,7 +700,7 @@
     title.append(node("p", "eyebrow", "Champions winner"), teamIdentity(run.teams[result.winner], finalScore));
     const mvp = model.standings([result]).find((row) => row.team === result.winner);
     const player = node("div");
-    player.append(node("p", "eyebrow", "Finals MVP"), identity(mvp.player, `${mvp.kills}/${mvp.deaths}/${mvp.assists} K/D/A · ${mvp.rating.toFixed(2)} rating · ${Math.round(mvp.acs)} ACS`));
+    player.append(node("p", "eyebrow", "Finals MVP"), identity(mvp.player, `${mvp.kills}/${mvp.deaths}/${mvp.assists} K/D/A · ${mvp.rating.toFixed(2)} rating · ${Math.round(mvp.acs)} ACS`, true));
     const label = result.winner === model.userId ? "View champions" : "View tournament result";
     banner.append(title, player, button(label, () => showChampions(false), "sim-button sim-cta", buttonIcons["View champions"]),
       button("Team stats", () => { tab = "Team stats"; renderRun(); }, "sim-button sim-ghost"));
@@ -938,7 +1120,7 @@
       const line = body.insertRow();
       if (row.team === model.userId) line.className = "sim-user-stat";
       line.insertCell().textContent = index + 1;
-      line.insertCell().append(identity(row.player, String(row.player.year)));
+      line.insertCell().append(identity(row.player, String(row.player.year), true));
       line.insertCell().append(teamIdentity(run.teams[row.team]));
       for (const value of [row.maps, row.rating.toFixed(2), Math.round(row.acs), `${row.kills}/${row.deaths}/${row.assists}`]) {
         line.insertCell().textContent = value;
