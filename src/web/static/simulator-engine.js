@@ -18,20 +18,64 @@ const ChampionsSim = (() => {
   const hasLocal = (sources) => Array.isArray(sources)
     && sources.some((url) => typeof url === "string" && url.startsWith("/assets/"));
 
+  function cardTier(player) {
+    if (player.tier) return player.tier;
+    const ovr = player.ovr ?? 75;
+    return ovr >= 91 ? "icon" : ovr >= 85 ? "masters" : ovr >= 79 ? "gold" : "silver";
+  }
+
   function offers(catalog, role, selected, random = Math.random) {
     const used = new Set(selected.map((player) => player.id));
     const candidates = catalog.players.filter((player) => !used.has(player.id) && player.image.length
       && (role === "Flex" || player.role === role));
-    const localFirst = candidates.filter((player) => player.has_local_image || hasLocal(player.image));
-    const remoteFallback = candidates.filter((player) => !(player.has_local_image || hasLocal(player.image)));
-    const result = [];
-    for (const player of [...shuffle(localFirst, random), ...shuffle(remoteFallback, random)]) {
-      if (used.has(player.id)) continue;
-      used.add(player.id);
-      result.push(player);
-      if (result.length === 5) break;
+    const tiers = ["icon", "masters", "gold", "silver"];
+    const buckets = Object.fromEntries(tiers.map((tier) => [tier, []]));
+    for (const player of candidates) {
+      const bucket = buckets[cardTier(player)] || buckets.silver;
+      bucket.push(player);
     }
-    return result;
+    for (const tier of tiers) {
+      const list = buckets[tier];
+      const local = list.filter((player) => player.has_local_image || hasLocal(player.image));
+      const remote = list.filter((player) => !(player.has_local_image || hasLocal(player.image)));
+      buckets[tier] = [...shuffle(local, random), ...shuffle(remote, random)];
+    }
+
+    const hasUnused = (tier) => {
+      const list = buckets[tier];
+      while (list.length && used.has(list[0].id)) list.shift();
+      return list.length > 0;
+    };
+
+    const result = [];
+    let iconCount = 0;
+    const pickWeighted = (weights) => {
+      let available = tiers.filter((tier) => weights[tier] > 0 && hasUnused(tier));
+      if (!available.length) available = tiers.filter(hasUnused);
+      if (!available.length) return null;
+      const tier = available[weightedIndex(available.map((name) => weights[name] || 1), random)];
+      const player = buckets[tier].shift();
+      if (player && cardTier(player) === "icon") iconCount++;
+      return player;
+    };
+
+    const first = pickWeighted({ icon: 0.38, masters: 0.62, gold: 0, silver: 0 });
+    if (first) {
+      used.add(first.id);
+      result.push(first);
+    }
+    while (result.length < 5) {
+      const next = pickWeighted({
+        icon: iconCount < 2 ? 0.18 : 0,
+        masters: 0.34,
+        gold: 0.34,
+        silver: 0.14,
+      });
+      if (!next) break;
+      used.add(next.id);
+      result.push(next);
+    }
+    return shuffle(result, random);
   }
 
   const winner = (id) => ({ id, winner: true });
