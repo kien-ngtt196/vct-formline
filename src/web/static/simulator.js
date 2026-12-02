@@ -798,7 +798,7 @@
       const suffix = name === "Sunset" ? "" : `-${name.toLowerCase()}`;
       const image = new Image();
       image.src = `/vct-images/radar/${name.toLowerCase()}.png`;
-      const load = Promise.all([image.decode(), getJson(`/assets/skirmish-weights${suffix}.json?v=champions1`)])
+      const load = Promise.all([image.decode(), getJson(`/assets/skirmish-weights${suffix}.json?v=champions2`)])
         .then(([, policyBundle]) => ({ terrain: ChampionsRadar.routePlanner(image, name), policyBundle }));
       tacticalMaps.set(name, load);
       load.catch(() => tacticalMaps.delete(name));
@@ -1084,7 +1084,7 @@
     let loadedProgress;
     async function getPolicies(name) {
       const suffix = name === "Sunset" ? "" : `-${name.toLowerCase()}`;
-      const response = await fetch(`/assets/skirmish-weights${suffix}.json?v=5`, { cache: "no-store" });
+      const response = await fetch(`/assets/skirmish-weights${suffix}.json?v=6`, { cache: "no-store" });
       if (!response.ok) throw new Error("The trained bot policies could not be loaded.");
       return SkirmishPolicy.load(await response.json());
     }

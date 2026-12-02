@@ -505,8 +505,8 @@ const ChampionsRadar = (() => {
       const seconds = ChampionsSmokes.now(roundState.round, roundState.phase, progress);
       for (const { marker, origin, landing, path, color, time, delivery, kind, footprint, outline, hold, carried,
         phase, smokeTiming } of throws) {
-        const travelTime = ChampionsMovement.travelTime({ hold, delivery });
-        const arrival = ChampionsMovement.arrivalTime({ time, hold, delivery });
+        const travelTime = ChampionsMovement.travelTime({ hold, delivery, kind });
+        const arrival = ChampionsMovement.arrivalTime({ time, hold, delivery, kind });
         const castTime = ChampionsSmokes.now(roundState.round, phase, time);
         const active = smokeTiming ? seconds >= castTime : progress >= time;
         const lingering = roundState.phase === 0 || carried || ["smoke", "wall", "trap", "barrier"].includes(kind);

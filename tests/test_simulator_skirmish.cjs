@@ -24,6 +24,7 @@ function verifySunsetTerrain() {
       && (!index || open.clear(route[index - 1], point))), 'route avoids solid cells');
   }
   assert.ok(open.navigate([27, 64], [30, 64]).length > 4, 'B Lobby route detours around cover');
+  assert.ok(open.navigate([10, 10], [20, 20]).length < 20, '8-way diagonal smoothing avoids Manhattan staircases');
   const corridor = Uint8Array.from({ length: 10000 }, (_, cell) => {
     const x = cell % 100;
     return x >= 49 && x <= 51;
@@ -98,6 +99,12 @@ async function verify() {
       || (cast.phase === round.outcome.phase && cast.time <= round.outcome.time)));
   }
   assert.ok(exported.rounds.some((round) => round.kills.length));
+  assert.ok(exported.rounds.some((round) => round.kills.some((kill) => kill.assist != null)),
+    'crossfire and utility assists are recorded in full matches');
+  const totalEnemyBlinds = exported.rounds.flatMap((r) => r.casts).reduce((s, c) => s + (c.enemiesBlinded || 0), 0);
+  const totalAllyBlinds = exported.rounds.flatMap((r) => r.casts).reduce((s, c) => s + (c.alliesBlinded || 0), 0);
+  assert.ok(totalAllyBlinds <= totalEnemyBlinds + 2,
+    `pop-flashes avoid excessive team-flashing (allies=${totalAllyBlinds}, enemies=${totalEnemyBlinds})`);
   assert.ok(exported.rounds.some((round) => round.decisions[2].flat(2)
     .some((decision) => decision.state === 'Supporting the plant' && decision.cellsMoved > 0)));
   for (const round of exported.rounds) {

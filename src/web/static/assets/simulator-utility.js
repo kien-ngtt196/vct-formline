@@ -179,15 +179,30 @@ const ChampionsUtility = (() => {
     let defuse;
     const spike = terrain.snap(ChampionsTactics.spikePosition(lane, round));
     const living = (side, index) => !round.kills.some((kill) => kill.side !== side && kill.victim === index);
-    function resolveContact(phase, time, positions, canShoot) {
+    const roundEvents = [];
+    function resolveContact(phase, time, positions, canShoot, context = {}) {
+      const seconds = context.seconds ?? ChampionsSmokes.now(round, phase, time);
+      const secondsLeft = context.secondsLeft ?? (1 - time) * ChampionsTactics.phaseDuration(round, phase);
       if (phase === 3 && round.planted && (round.skirmish || round.winner !== round.attack) && spike) {
         const side = 1 - round.attack;
         const inReach = (index) => living(side, index)
+          && !context.flushed?.[side]?.[index]
           && Math.hypot(...positions[side][index].map((value, axis) => value - spike[axis])) <= 2.5 * scale;
         if (defuse && !inReach(defuse.index)) defuse = null;
         if (!defuse) {
-          const index = positions[side].findIndex((_, index) => inReach(index));
-          if (index >= 0) defuse = { index, start: time };
+          let canStick = true;
+          if (round.skirmish) {
+            const threatWatchingSpike = positions[round.attack].some((pt, slot) => living(round.attack, slot)
+              && Math.hypot(pt[0] - spike[0], pt[1] - spike[1]) <= 15 * scale
+              && ChampionsMovement.shotIsClear(terrain, pt, spike, context.screens || [], 15 * scale));
+            const allyCovering = positions[side].filter((pt, slot) => living(side, slot)
+              && Math.hypot(pt[0] - spike[0], pt[1] - spike[1]) <= 10 * scale).length >= 2;
+            canStick = !threatWatchingSpike || allyCovering || secondsLeft <= 10.5;
+          }
+          if (canStick) {
+            const index = positions[side].findIndex((_, index) => inReach(index));
+            if (index >= 0) defuse = { index, start: time };
+          }
         }
         round.defusing = defuse?.index;
         if (defuse && (time - defuse.start) * ChampionsTactics.phaseDuration(round, phase) >= 7) {
@@ -196,8 +211,12 @@ const ChampionsUtility = (() => {
         }
       }
       const last = shots.at(-1);
-      if (last?.phase === phase && time - last.time < .04) return;
+      const tradeWindow = round.skirmish && context.recentKills?.some((k) => seconds - k.seconds <= 3.0);
+      const cooldown = round.skirmish ? (tradeWindow ? .016 : .032) : .04;
+      if (last?.phase === phase && time - last.time < cooldown) return;
       const winnerAlone = !round.skirmish && round.kills.filter(({ side }) => side !== round.winner).length === 4;
+      const shootable = [0, 1].map((s) => Array.from({ length: 5 }, (_, k) =>
+        Array.from({ length: 5 }, (_, v) => canShoot(s, k, v))));
       let best;
       for (const side of round.skirmish ? [round.attack, 1 - round.attack] : [round.winner, 1 - round.winner]) {
         // The bracket has already resolved the round. The last player on the
@@ -208,21 +227,66 @@ const ChampionsUtility = (() => {
           for (const [victim, impact] of positions[1 - side].entries()) {
             const key = `${phase}:${side}:${killer}:${victim}`;
             if (miss && misses.has(key)) continue;
+            if (!shootable[side][killer][victim]) continue;
             const skill = lines[side][killer].player.skill ?? .5;
             const gap = Math.hypot(origin[0] - impact[0], origin[1] - impact[1]);
             const gun = round.buys[side].players[killer].gun;
-            const firepower = round.skirmish ? (isRifle(gun) ? 3 : gunPrices[gun] >= 1100 && gap <= 14 * scale ? 2 : 0)
-              + shieldPrices[round.buys[side].players[killer].shield] / 500 : 0;
-            const reaction = round.skirmish ? round.skirmish.random() * 7 : 0;
-            const cost = gap - skill * 8 - firepower + reaction + (round.skirmish || side === round.winner ? 0 : 1);
-            if ((best && cost >= best.cost) || !canShoot(side, killer, victim)) continue;
-            best = { side, killer, victim, origin, impact, cost, miss, key };
+            const shield = round.buys[side].players[killer].shield;
+            let firepower = 0;
+            let tactical = 0;
+            let crossfireAlly = null;
+            if (round.skirmish) {
+              if (isRifle(gun)) firepower = 3.2;
+              else if (gun === "Bulldog") firepower = 2.2;
+              else if (gun === "Spectre" || gun === "Stinger") {
+                firepower = gap <= 12 * scale ? 2.6 : gap <= 20 * scale ? .6 : -1.2;
+              } else if (gun === "Sheriff") firepower = 1.6 + (skill - .5) * 2;
+              else if (gun === "Ghost") firepower = gap <= 16 * scale ? 1.1 : .2;
+              else firepower = gap <= 8 * scale ? .4 : -.4;
+              firepower += shieldPrices[shield] / 500;
+
+              const executingBehindUtility = side === round.attack && phase === 2
+                && roundEvents.some((ev) => ev.side === side && ev.phase === 2
+                  && ["smoke", "wall", "flash", "disrupt"].includes(ev.kind)
+                  && (seconds - ChampionsSmokes.now(round, ev.phase, ev.time)) <= 5
+                  && Math.hypot(ev.landing[0] - impact[0], ev.landing[1] - impact[1]) <= 22 * scale);
+
+              if (!context.moving?.[side]?.[killer]) tactical -= 1.5;
+              else if (context.entryBurst?.[side]?.[killer]) tactical -= 1.6;
+              else if (executingBehindUtility) tactical -= .5;
+              else if (isRifle(gun)) tactical += 1.0;
+
+              if (context.disrupted?.[side]?.[killer]) tactical += 3.5;
+              if (context.disrupted?.[1 - side]?.[victim]) tactical -= 3.8;
+              if (context.flushed?.[1 - side]?.[victim]) tactical -= 2.8;
+              if (context.scanned?.[1 - side]?.[victim]) tactical -= 2.4;
+
+              crossfireAlly = positions[side].findIndex((_, ally) => ally !== killer && shootable[side][ally][victim]);
+              if (crossfireAlly >= 0) tactical -= 2.4;
+              else crossfireAlly = null;
+
+              if (context.recentKills?.some((k) => k.side !== side && k.killer === victim && seconds - k.seconds <= 3.0)) {
+                tactical -= 2.6;
+              }
+            }
+            const reaction = round.skirmish ? round.skirmish.random() * 5.5 : 0;
+            const cost = gap - skill * 8 - firepower + tactical + reaction + (round.skirmish || side === round.winner ? 0 : 1);
+            if (best && cost >= best.cost) continue;
+            best = { side, killer, victim, origin, impact, cost, miss, key, crossfireAlly };
           }
         }
       }
       if (!best) return;
-      const { side, killer, victim, origin, impact, miss, key } = best;
-      const shot = { side, killer, victim, phase, time, origin, impact };
+      const { side, killer, victim, origin, impact, miss, key, crossfireAlly } = best;
+      let assist = crossfireAlly;
+      if (round.skirmish && assist == null) {
+        const helper = roundEvents.findLast((ev) => ev.side === side && ev.index !== killer
+          && ev.phase === phase && ["flash", "disrupt", "recon", "denial", "smoke", "clear"].includes(ev.kind)
+          && (seconds - ChampionsSmokes.now(round, ev.phase, ev.time)) <= 6
+          && Math.hypot(ev.landing[0] - impact[0], ev.landing[1] - impact[1]) <= 18 * scale);
+        if (helper) assist = helper.index;
+      }
+      const shot = { side, killer, victim, assist, phase, time, origin, impact };
       shots.push(shot);
       if (miss) misses.add(key);
       else {
@@ -242,7 +306,6 @@ const ChampionsUtility = (() => {
     const midHit = round.plan === "Split" || round.plan === "Mid to";
     const openingTarget = round.plan === "Fake" ? alternate.main : midHit ? layout.mid : main;
     const openingName = round.plan === "Fake" ? `${round.alternate} main` : midHit ? "mid" : `${round.site} main`;
-    const roundEvents = [];
     const requests = [];
     const uses = [new Map(), new Map()];
     const spent = [0, 0];
@@ -251,25 +314,33 @@ const ChampionsUtility = (() => {
     const scale = ChampionsAbilityGeometry.scaleFor(map);
     const attack = round.attack;
     const defend = 1 - attack;
+    const omnidirectionalFlashes = new Set(["Leer", "Dizzy", "Paranoia"]);
+    let spikeDenialCast = false;
 
-    function cast(side, phase, time, desired, landing, area, preferred, smoke) {
+    function cast(side, phase, time, desired, landing, area, preferred, smoke, options = {}) {
       const buy = round.buys[side].label;
       const limit = buyLimits[buy];
-      if (spent[side] >= limit && !desired.includes("ultimate")) return;
+      if (spent[side] >= limit && !desired.includes("ultimate")) return false;
       const seconds = ChampionsSmokes.now(round, phase, time);
+      const isLiving = (s, idx) => !round.kills.some((kill) => kill.side !== s && kill.victim === idx
+        && (kill.phase < phase || (kill.phase === phase && kill.time <= time)));
       if (smoke) {
         const alreadyCovered = roundEvents.some((event) => event.side === side && event.smokeTiming?.ends > seconds
           && event.area === smoke.spot.name);
-        const enemyIsNear = lines[1 - side].some((_, index) =>
-          !round.kills.some((kill) => kill.side === side && kill.victim === index
-            && (kill.phase < phase || (kill.phase === phase && kill.time <= time)))
+        const enemyIsNear = lines[1 - side].some((_, index) => isLiving(1 - side, index)
           && Math.hypot(...movement.position(1 - side, index).map((value, axis) => value - landing[axis])) <= 24 * scale);
-        if (alreadyCovered || (smoke.pressure && !enemyIsNear)) return;
+        if (alreadyCovered || (smoke.pressure && !enemyIsNear)) return false;
       }
+      if (options.spikeDenial) {
+        if (spikeDenialCast) return false;
+        const defenderPressuring = lines[defend].some((_, idx) => isLiving(defend, idx)
+          && Math.hypot(...movement.position(defend, idx).map((v, axis) => v - landing[axis])) <= 11 * scale);
+        if (!defenderPressuring) return false;
+      }
+      const isFakeOpening = phase === 1 && side === attack && round.plan === "Fake";
       const candidates = lines[side].flatMap(({ agent, player }, index) => {
         if (usedBy[side][index] >= (limit >= 6 ? 6 : 3)) return [];
-        if (round.kills.some((kill) => kill.side !== side && kill.victim === index
-          && (kill.phase < phase || (kill.phase === phase && kill.time <= time)))) return [];
+        if (!isLiving(side, index)) return [];
         const holds = roundEvents.filter((event) => event.side === side && event.index === index && event.phase === phase && event.hold);
         if (holds.some((event) => event.time <= time && event.time + event.hold > time)) return [];
         const origin = movement.position(side, index);
@@ -304,6 +375,12 @@ const ChampionsUtility = (() => {
             if (placement === "entry edge") destination = insideEntry;
             if (placement === "connector") destination = link;
           }
+          if (round.skirmish && phase >= 1 && !smoke && ["denial", "disrupt", "clear", "barrier"].includes(kind)) {
+            const threat = movement.latestThreatNear?.(side, destination, 14 * scale, seconds);
+            if (threat && Math.hypot(threat[0] - origin[0], threat[1] - origin[1]) / scale <= (ranges[name] ?? 32)) {
+              destination = threat;
+            }
+          }
           if (smoke) destination = ChampionsSmokes.placement(map, name, smoke.spot, origin, terrain);
           else if (phase === 0) destination = terrain.setup(name, origin, side === defend ? main : lane.staging, usedBy[side][index]);
           else if (name === "Trapwire") {
@@ -315,6 +392,18 @@ const ChampionsUtility = (() => {
             const snapped = terrain.snap(destination);
             if (!snapped || Math.hypot(snapped[0] - destination[0], snapped[1] - destination[1]) > 3) return [];
             destination = snapped;
+          } else if (round.skirmish && phase >= 1 && kind === "flash" && !omnidirectionalFlashes.has(name)) {
+            // Pop the flash deeper toward the enemy side of the choke so entry allies behind it are safe.
+            const into = side === attack ? target : main;
+            const dx = into[0] - destination[0], dy = into[1] - destination[1];
+            const len = Math.hypot(dx, dy);
+            if (len > .5) {
+              const pop = [
+                Math.max(2, Math.min(98, destination[0] + dx / len * 3.5 * scale)),
+                Math.max(2, Math.min(98, destination[1] + dy / len * 3.5 * scale)),
+              ];
+              destination = terrain.snap(pop) || destination;
+            }
           }
           if (!destination) return [];
           if (phase && ["Trapwire", "Spycam", "Arc Rose", "ALARMBOT", "TURRET", "Trademark"].includes(name)
@@ -329,6 +418,48 @@ const ChampionsUtility = (() => {
             || time + hold > .94) : distance > maxRange) return [];
           if (device && round.kills.some((kill) => kill.phase === phase && kill.side === side && kill.killer === index
             && kill.time > time && kill.time < time + hold)) return [];
+          if (round.skirmish && phase >= 1 && !smoke && !isFakeOpening && !options.spikeDenial) {
+            const enemiesNear = lines[1 - side].filter((_, idx) => isLiving(1 - side, idx)
+              && Math.hypot(...movement.position(1 - side, idx).map((v, axis) => v - destination[axis])) <= 22 * scale).length;
+            const knownThreat = movement.latestThreatNear?.(side, destination, 22 * scale, seconds);
+            if (["flash", "disrupt", "denial", "barrier"].includes(kind) && !enemiesNear && !knownThreat) return [];
+            if (kind === "flash") {
+              const directional = !omnidirectionalFlashes.has(name);
+              let alliesAtRisk = 0;
+              if (!["Leer", "Dizzy"].includes(name)) {
+                const segDx = destination[0] - origin[0], segDy = destination[1] - origin[1];
+                const segLenSq = segDx * segDx + segDy * segDy;
+                for (let ally = 0; ally < 5; ally++) {
+                  if (!isLiving(side, ally)) continue;
+                  const rawPt = movement.position(side, ally);
+                  const heading = movement.heading ? movement.heading(side, ally) : 0;
+                  const pt = [rawPt[0] + Math.cos(heading) * .9 * scale, rawPt[1] + Math.sin(heading) * .9 * scale];
+                  if (name === "Paranoia" && ally !== index && segLenSq > 1) {
+                    const t = Math.max(0, Math.min(1, ((rawPt[0] - origin[0]) * segDx + (rawPt[1] - origin[1]) * segDy) / segLenSq));
+                    const projX = origin[0] + t * segDx, projY = origin[1] + t * segDy;
+                    if (t > .05 && Math.hypot(rawPt[0] - projX, rawPt[1] - projY) <= 4.5 * scale) {
+                      alliesAtRisk++;
+                      continue;
+                    }
+                  }
+                  const gap = Math.hypot(destination[0] - pt[0], destination[1] - pt[1]);
+                  if (gap > 11 * scale || !terrain.clear(destination, pt)) continue;
+                  if (directional && movement.heading) {
+                    const look = Math.atan2(destination[1] - pt[1], destination[0] - pt[0]);
+                    const diff = Math.abs(Math.atan2(Math.sin(look - heading), Math.cos(look - heading)));
+                    if (gap > 2.5 * scale && diff > Math.PI * .58) continue;
+                  }
+                  alliesAtRisk++;
+                }
+              }
+              const enemiesInFlash = lines[1 - side].filter((_, idx) => {
+                if (!isLiving(1 - side, idx)) return false;
+                const pt = movement.position(1 - side, idx);
+                return Math.hypot(destination[0] - pt[0], destination[1] - pt[1]) <= 11 * scale && terrain.clear(destination, pt);
+              }).length;
+              if (alliesAtRisk > 0 && enemiesInFlash < alliesAtRisk + 2) return [];
+            }
+          }
           return [{ side, index, agent, player, name, kind, priority, origin, destination, distance,
             refilled, hold, path }];
         });
@@ -340,7 +471,8 @@ const ChampionsUtility = (() => {
         || Number(b.index === preferred) - Number(a.index === preferred)
         || usedBy[side][a.index] - usedBy[side][b.index] || a.distance - b.distance);
       const event = candidates[0];
-      if (!event) return;
+      if (!event) return false;
+      if (options.spikeDenial) spikeDenialCast = true;
       const { index, agent, name, kind } = event;
       const key = `${index}:${name}`;
       uses[side].set(key, [...(uses[side].get(key) || []), { seconds, refilled: event.refilled }]);
@@ -366,6 +498,7 @@ const ChampionsUtility = (() => {
           ? "stalls the attack" : side === defend && kind === "recon" ? "checks for the attackers"
             : effect.label,
       });
+      return true;
     }
 
     function queue(side, phase, time, rest) {
@@ -428,15 +561,15 @@ const ChampionsUtility = (() => {
     smokeRequests(1, "opening");
     smokeRequests(2, "execute");
     d(2, .12, kinds("barrier"), launch, "the entry choke");
-    a(2, .27, kinds("recon", "clear"), target, `${round.site} site`, roles[attack].support);
-    d(2, .23, kinds("denial", "disrupt", "barrier"), main, `${round.site} main`);
-    a(2, .36, kinds("denial", "disrupt"), back, backName);
-    a(2, .34, kinds("flash", "disrupt", "support"), insideEntry, "just beyond the entry choke", roles[attack].support);
-    d(2, .45, kinds("flash", "disrupt", "denial"), link, linkName);
-    if (round.number > 4) a(2, .49, kinds("ultimate"), target, `${round.site} site`);
-    a(2, .56, kinds("entry"), target, `${round.site} site`, roles[attack].lead);
-    a(2, .76, kinds("clear", "support", "disrupt", "flash"), target, `${round.site} site`);
-    d(2, .74, kinds("recon", "trap", "denial"), target, `${round.site} site`);
+    a(2, .16, kinds("recon", "clear"), target, `${round.site} site`, roles[attack].support);
+    d(2, .22, kinds("denial", "disrupt", "barrier"), main, `${round.site} main`);
+    a(2, .30, kinds("flash", "disrupt", "support"), insideEntry, "just beyond the entry choke", roles[attack].support);
+    a(2, .34, kinds("denial", "disrupt"), back, backName);
+    a(2, .37, kinds("entry"), target, `${round.site} site`, roles[attack].lead);
+    d(2, .42, kinds("flash", "disrupt", "denial"), link, linkName);
+    if (round.number > 4) a(2, .45, kinds("ultimate"), target, `${round.site} site`);
+    a(2, .56, kinds("clear", "support", "disrupt", "flash"), target, `${round.site} site`);
+    d(2, .70, kinds("recon", "trap", "denial"), target, `${round.site} site`);
 
     perform(0);
     for (const setup of roundEvents.filter((event) => event.phase === 0 && event.side === defend
@@ -466,9 +599,11 @@ const ChampionsUtility = (() => {
     if (round.planted && !(round.finish === "save" && round.winner === attack)) {
       smokeRequests(3, "postplant");
       d(3, .10, kinds("recon", "clear"), target, `${round.site} site`, roles[defend].support);
-      a(3, .35, kinds("denial", "disrupt"), ChampionsTactics.spikePosition(lane, round), "the spike");
-      if (round.number > 4) d(3, .39, kinds("ultimate"), target, `${round.site} site`);
-      d(3, .48, kinds("flash", "disrupt", "denial"), target, `${round.site} site`);
+      if (round.number > 4) d(3, .28, kinds("ultimate"), target, `${round.site} site`);
+      d(3, .36, kinds("flash", "disrupt", "denial"), target, `${round.site} site`);
+      for (const t of [.24, .46, .68]) {
+        a(3, t, kinds("denial", "disrupt"), ChampionsTactics.spikePosition(lane, round), "the spike", undefined, undefined, { spikeDenial: true });
+      }
       a(3, .56, kinds("flash", "denial"), back, backName);
     }
     perform(3);

@@ -312,6 +312,8 @@ const ChampionsTactics = (() => {
     const hold = lanesFor(map, sites[index % sites.length]);
     if (side === round.attack) {
       const lurker = index === roles.lurk;
+      const isLead = index === roles.lead;
+      const isSupport = index === roles.support;
       const bridge = map === "Fracture" && round.skirmish &&
         (round.plan === "Split" && roles.split.includes(index) || round.plan === "Lurk" && lurker);
       const connector = !bridge && (round.plan === "Mid to" || (round.plan === "Split" && roles.split.includes(index)));
@@ -321,18 +323,30 @@ const ChampionsTactics = (() => {
       const buy = bridge ? fractureBridge[round.site].staging
         : alternateGroup ? alternate.staging : connector ? staging[map].mid : lane.staging;
       const opening = {
-        Rush: main, Default: lurker ? alternate.main : index === roles.support ? layout.mid : main,
-        "Slow execute": mix(buy, main, .55), Fake: alternateGroup ? alternate.main : main,
-        Split: connector ? layout.mid : main, "Mid to": layout.mid, Lurk: alternateGroup ? alternate.main : main,
-        "Group late": index === roles.support ? mix(main, link, .35) : mix(buy, main, .35),
+        Rush: isLead ? main : isSupport ? mix(buy, main, .78) : mix(buy, main, .62),
+        Default: lurker ? alternate.main : isSupport ? layout.mid
+          : isLead ? main : mix(buy, main, .72),
+        "Slow execute": isSupport ? mix(buy, layout.mid, .55) : lurker ? mix(alternate.staging, alternate.main, .6)
+          : mix(buy, main, .55),
+        Fake: alternateGroup ? alternate.main : isLead ? main : mix(buy, main, .75),
+        Split: connector ? (isSupport ? layout.mid : mix(layout.mid, link, .4))
+          : isLead ? main : mix(buy, main, .75),
+        "Mid to": isLead ? layout.mid : isSupport ? mix(layout.mid, link, .35) : mix(staging[map].mid, layout.mid, .65),
+        Lurk: alternateGroup ? alternate.main : isLead ? main : mix(buy, main, .72),
+        "Group late": isSupport ? mix(main, link, .35) : lurker ? mix(buy, main, .45) : mix(buy, main, .35),
       }[round.plan];
+      const deepSite = mix(target, back, .32);
       const entry = round.planted ? spikePosition(lane, round)
-        : round.finish === "wipe" ? target : mix(entrance, target, .45);
+        : round.finish === "wipe" ? target
+          : isLead ? deepSite
+            : isSupport ? mix(entrance, target, .72)
+              : mix(entrance, target, .42);
       const delayed = !bridge && round.plan === "Lurk" && lurker;
       const saves = round.finish === "save" && round.winner !== round.attack;
-      const playsMain = index === roles.lurk || (round.postPlant === "Open plant" && index !== roles.lead);
-      const anchor = round.planted && playsMain ? entrance : entry;
-      const takeSpawn = round.postPlant === "Push CT" && index === roles.lead;
+      const playsMain = lurker || (round.postPlant === "Open plant" && !isLead && !isSupport);
+      const anchor = round.planted && playsMain ? mix(entrance, target, .22)
+        : isSupport ? link : isLead ? mix(target, back, .38) : back;
+      const takeSpawn = round.postPlant === "Push CT" && isLead;
       const late = saves ? layout.attack : takeSpawn ? mix(back, layout.defense, .32)
         : round.planted && delayed ? back : anchor;
       return { spawn: bridge ? layout.attackAlt : layout.attack, buyZone: bridge ? "attackAlt" : undefined,
@@ -340,23 +354,30 @@ const ChampionsTactics = (() => {
         via: connector && !delayed ? link : null };
     }
     const pushers = [roles.lead, roles.support].includes(index);
+    const isLead = index === roles.lead;
+    const isSupport = index === roles.support;
+    const isLurk = index === roles.lurk;
     const push = round.defense === "Take space" && pushers;
     const midPush = round.defense === "Fight mid" && pushers;
-    const flank = round.defense === "Flank" && index === roles.lurk;
-    const stack = round.defense === "Site stack" && index !== roles.lurk && lanesFor(map, round.defenseSite);
+    const flank = round.defense === "Flank" && isLurk;
+    const stack = round.defense === "Site stack" && !isLurk && lanesFor(map, round.defenseSite);
     const anchor = stack || hold;
     const buy = push || midPush ? back : flank ? alternate.target
-      : round.defense === "Fight mid" && index === roles.lurk ? link : anchor.target;
-    const opening = push ? mix(main, layout.attack, .25) : midPush ? layout.mid
-      : flank ? alternate.main : round.defense === "Crossfire" ? (index % 2 ? anchor.back : anchor.link)
-        : index === roles.support ? anchor.link : anchor.target;
+      : round.defense === "Fight mid" && isLurk ? link : anchor.target;
+    const stackSpots = [anchor.target, anchor.back, anchor.link, mix(anchor.main, anchor.target, .4)];
+    const opening = push ? (isLead ? mix(main, layout.attack, .28) : mix(main, target, .35))
+      : midPush ? (isLead ? layout.mid : mix(layout.mid, link, .45))
+        : flank ? alternate.main
+          : stack ? stackSpots[index % stackSpots.length]
+            : round.defense === "Crossfire" ? (index % 2 ? anchor.back : anchor.link)
+              : isSupport ? anchor.link : mix(anchor.target, anchor.back, .45);
     const rotates = pushers || hold.target === target;
     const rotate = flank ? mix(alternate.main, layout.attack, .65)
-      : round.plan === "Fake" && index === roles.lead ? alternate.target
-        : rotates ? index === roles.lead ? back : mix(back, target, .48) : hold.back;
+      : round.plan === "Fake" && isLead ? alternate.target
+        : rotates ? (isLead ? back : isSupport ? link : mix(back, target, .48)) : hold.back;
     const saves = round.finish === "save" && round.winner === round.attack;
     const retake = saves ? layout.defense : flank ? main : round.planted
-      ? mix(back, target, round.retake === "Flood" ? .75 : .35) : rotate;
+      ? mix(index % 2 ? link : back, target, round.retake === "Flood" ? .78 : .42) : rotate;
     const final = ["defuse", "clutch"].includes(round.finish) && round.winner !== round.attack ? target : retake;
     return { spawn: layout.defense, points: [buy, opening, rotate, retake, final], via: null };
   }

@@ -44,7 +44,7 @@ const SkirmishSim = (() => {
     const points = map.stats.map((team) => team.map(() => 0));
     const sites = Object.keys(ChampionsTactics.layouts[name].sites);
     if (scenario && !sites.includes(scenario.site)) throw new Error("The selected site is unavailable.");
-    const offsets = [[-1, 0], [0, -1.5], [1, 0], [-1, 1.5], [1, 1.5]];
+    const offsets = [[-1.2, 0], [0, -1.5], [1.2, 0], [-1.2, 1.4], [1.2, 1.4]];
     const offset = (point, index) => point.map((value, axis) => value + offsets[index][axis]);
     // At 30–30 the lab can stop at a draw instead of simulating indefinite OT.
     const maxRounds = scenario ? 1 : tournamentTeams ? 61 : 60;

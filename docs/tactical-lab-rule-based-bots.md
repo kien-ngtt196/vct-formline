@@ -15,11 +15,11 @@ At the beginning of each round the simulator uses the replay seed to pick a targ
 | Mid to | The pack takes mid and turns toward the site through the connector. |
 | Lurk | A player takes the alternate lane and joins the play late. |
 
-Each side uses the same fixed route assignments: Bot 1 leads, Bot 2 supports, and Bot 3 is the designated lurker. Defenders stage across sites, and the defense plan decides who anchors, contests mid, takes space, or flanks. Some defenders hold their original area during the execute if there have been no eliminations yet. This is a simple trigger, so it can miss information a real team would react to.
+Each side uses role-differentiated route assignments (`lead` Duelist, `support` Initiator, `lurk` Sentinel/flex) so teammates stagger and crossfire instead of clumping on one cell. Attackers transfer the spike to the closest main-pack survivor if the planter falls during the execute, and hold post-plant sightlines on the spike (collapsing on defuse taps). Defenders hold off-site anchors until real team confirmation (eliminations, multi-player scans/sightings, or execute utility) before rotating, and stage before flooding retakes.
 
 ## Movement decisions
 
-Each phase supplies waypoints through map callouts. A contested angle can pause a player. After a plant, a defender trying to defuse stops moving and shooting while the defuse runs. The [engine](tactical-lab-engine.md) handles loadouts and round outcomes.
+Each phase supplies waypoints through map callouts. Bots push past brief choke contests when executing, trading a fallen teammate, or swinging behind friendly utility. After a plant, a defender trying to defuse stops moving and shooting while the defuse runs, or clears close watching attackers first when time permits. The [engine](tactical-lab-engine.md) handles loadouts, team intel, directional flashes, and round outcomes.
 
 Each bot uses its [trained weights](tactical-lab-trained-weights.md) to hold, advance, or hurry. See the [Sunset tactic benchmark](tactical-lab-sunset-benchmark.md) for results across opposing plans.
 
