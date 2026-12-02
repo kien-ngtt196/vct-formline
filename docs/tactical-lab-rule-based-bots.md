@@ -1,0 +1,26 @@
+# Tactical Lab tactical playbook
+
+The ten trained bots use a programmed playbook for plans and routes. Drafted roles determine the entry, support, and flank assignments. The playbook proposes cast opportunities. The map checkpoint adjusts timing and caster preference among eligible teammates.
+
+## Choosing a plan
+
+At the beginning of each round the simulator uses the replay seed to pick a target site, an alternate site, and an attacking plan. Choose a fixed plan in Match setup or let the Lab sample it each round. The target site still varies across the full map. The defending plan is chosen from **Hold**, **Delay**, **Take space**, **Fight mid**, and **Flank**.
+
+| Attack plan | What the programmed routes do |
+| --- | --- |
+| Default | Most players approach the target. The support player checks mid and the lurker takes an alternate lane. |
+| Slow execute | The group advances partway during the opening, then commits through a mapped entrance. |
+| Rush | The group goes toward Main on a shorter opening schedule. |
+| Split | A pair takes a connector while the rest approach through Main. |
+| Mid to | The pack takes mid and turns toward the site through the connector. |
+| Lurk | A player takes the alternate lane and joins the play late. |
+
+Each side uses the same fixed route assignments: Bot 1 leads, Bot 2 supports, and Bot 3 is the designated lurker. Defenders stage across sites, and the defense plan decides who anchors, contests mid, takes space, or flanks. Some defenders hold their original area during the execute if there have been no eliminations yet. This is a simple trigger, so it can miss information a real team would react to.
+
+## Movement decisions
+
+Each phase supplies waypoints through map callouts. A contested angle can pause a player. After a plant, a defender trying to defuse stops moving and shooting while the defuse runs. The [engine](tactical-lab-engine.md) handles loadouts and round outcomes.
+
+Each bot uses its [trained weights](tactical-lab-trained-weights.md) to hold, advance, or hurry. See the [Sunset tactic benchmark](tactical-lab-sunset-benchmark.md) for results across opposing plans.
+
+Implementation: [map routes](../src/web/static/simulator-tactics.js), [movement and visibility](../src/web/static/assets/simulator-movement.js), [single-map planner](../src/web/static/assets/simulator-skirmish.js).

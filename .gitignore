@@ -28,4 +28,17 @@ src/web/static/assets/*
 # Compiled C++ / Pybind11 artifacts
 build/
 src/core/build/
+*.pyd
 .neon
+
+# Local agent tooling and scratch prompts
+.agents/
+.codex/
+skills-lock.json
+prompts/
+
+# Unused raw high-res Flickr originals kept locally
+vct_images/53608027207_49e53612ca_o.jpg
+vct_images/53945590732_fe73bbaa41_o.jpg
+vct_images/53945956211_9886790e82_o.jpg
+vct_images/53946817988_f006627080_o.jpg

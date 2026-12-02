@@ -3,6 +3,8 @@ import logging
 import mimetypes
 import os
 import re
+import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
@@ -34,6 +36,32 @@ PLAYER_EVENT_WEIGHTS = {
 }
 
 LOG = logging.getLogger("vct.web")
+CACHE_TTL_SECONDS = 300
+_TEAM_POWER_CACHE = {}
+_PLAYER_POWER_CACHE = {}
+_CACHE_LOCK = threading.Lock()
+
+
+def clear_caches():
+    """Clear in-process ranking caches."""
+    with _CACHE_LOCK:
+        _TEAM_POWER_CACHE.clear()
+        _PLAYER_POWER_CACHE.clear()
+
+
+def _cached_lookup(cache, key, loader):
+    """Return a cached value within CACHE_TTL_SECONDS, or load and store it."""
+    if CACHE_TTL_SECONDS <= 0:
+        return loader()
+    now = time.monotonic()
+    with _CACHE_LOCK:
+        entry = cache.get(key)
+        if entry is not None and (now - entry[0]) < CACHE_TTL_SECONDS:
+            return entry[1]
+    value = loader()
+    with _CACHE_LOCK:
+        cache[key] = (time.monotonic(), value)
+    return value
 
 # Three historical exhibitions have generic VLR URL slugs.
 EXHIBITION_MATCH_IDS = ("180279", "321373", "450589")
@@ -122,7 +150,7 @@ def _player_search(cursor, query, limit, year):
     ]
 
 
-def _team_search(cursor, query, limit):
+def _team_search(cursor, query, limit, year=2026):
     cursor.execute(
         """
         WITH exact_matches AS (
@@ -144,16 +172,17 @@ def _team_search(cursor, query, limit):
             JOIN tournaments tournament ON tournament.id = region_match.tournament_id
             LEFT JOIN seasons event_season ON event_season.season_id = tournament.season_id
             WHERE tournament.tier = 'tier1'
-              AND region_match.match_date >= DATE '2026-01-01'
-              AND region_match.match_date < DATE '2027-01-01'
+              AND region_match.match_date >= make_date(%s, 1, 1)
+              AND region_match.match_date < make_date(%s + 1, 1, 1)
               AND COALESCE(
                   event_season.year,
                   EXTRACT(YEAR FROM region_match.match_date)::INTEGER
-              ) = 2026
+              ) = %s
               AND (region_match.team1_id = t.team_id OR region_match.team2_id = t.team_id)
               AND tournament.region IS NOT NULL
               AND (
                   tournament.region ILIKE '%%america%%'
+                  OR tournament.region IN ('Brazil', 'LATAM')
                   OR tournament.region ILIKE '%%emea%%'
                   OR tournament.region ILIKE '%%europe%%'
                   OR tournament.region ILIKE '%%africa%%'
@@ -184,15 +213,15 @@ def _team_search(cursor, query, limit):
               JOIN tournaments tournament ON tournament.id = m.tournament_id
               LEFT JOIN seasons event_season ON event_season.season_id = tournament.season_id
               WHERE tournament.tier = 'tier1'
-                AND m.match_date >= DATE '2026-01-01'
-                AND m.match_date < DATE '2027-01-01'
-                AND COALESCE(event_season.year, EXTRACT(YEAR FROM m.match_date)::INTEGER) = 2026
+                AND m.match_date >= make_date(%s, 1, 1)
+                AND m.match_date < make_date(%s + 1, 1, 1)
+                AND COALESCE(event_season.year, EXTRACT(YEAR FROM m.match_date)::INTEGER) = %s
                 AND (m.team1_id = t.team_id OR m.team2_id = t.team_id)
           )
         ORDER BY t.canonical_name
         LIMIT %s
         """,
-        (query, query, f"%{query}%", f"%{query}%", limit),
+        (query, query, year, year, year, f"%{query}%", f"%{query}%", year, year, year, limit),
     )
     return [
         {
@@ -221,7 +250,7 @@ def search_entities(query, entity_type="all", limit=20, year=2026):
             if entity_type in {"all", "players"}:
                 results.extend(_player_search(cursor, query.strip(), limit, year))
             if entity_type in {"all", "teams"}:
-                results.extend(_team_search(cursor, query.strip(), limit))
+                results.extend(_team_search(cursor, query.strip(), limit, year))
     return results[:limit]
 
 
@@ -648,12 +677,10 @@ def team_details(team_id, year=2026):
             }
         )
 
-    ranked_team = None
-    if year == 2026:
-        ranked_team = next(
-            (team for team in team_power_rankings() if team["id"] == team_id),
-            None,
-        )
+    ranked_team = next(
+        (team for team in team_power_rankings(year) if team["id"] == team_id),
+        None,
+    )
     return {
         "id": team[0],
         "name": team[1],
@@ -795,6 +822,10 @@ def season_achievements(cursor, year):
 
 
 def team_power_rankings(year=2026):
+    return _cached_lookup(_TEAM_POWER_CACHE, year, lambda: _compute_team_power_rankings(year))
+
+
+def _compute_team_power_rankings(year=2026):
     with connect() as connection:
         with connection.cursor() as cursor:
             cursor.execute(
@@ -1040,6 +1071,15 @@ def player_power_rankings(year=2026):
 
 
 def player_power_by_season(years):
+    key = tuple(sorted(set(years)))
+    return _cached_lookup(
+        _PLAYER_POWER_CACHE,
+        key,
+        lambda: _compute_player_power_by_season(key),
+    )
+
+
+def _compute_player_power_by_season(years):
     match_year = "COALESCE(event_season.year, EXTRACT(YEAR FROM match.match_date)::INTEGER)"
     with connect() as connection:
         with connection.cursor() as cursor:
@@ -1342,12 +1382,26 @@ RESPONSE_HEADERS = {
     "Referrer-Policy": "strict-origin-when-cross-origin",
     "Content-Security-Policy": (
         "default-src 'self'; img-src 'self' https://vlr.gg https://www.vlr.gg "
-        "https://owcdn.net data:; style-src 'self' https://fonts.googleapis.com; "
+        "https://owcdn.net https://static.lolesports.com data:; "
+        "style-src 'self' https://fonts.googleapis.com; "
         "font-src 'self' https://fonts.gstatic.com; script-src 'self'; "
         "connect-src 'self'; media-src 'self' https://cmsassets.rgpub.io; "
         "object-src 'none'; base-uri 'none'"
     ),
 }
+
+
+def cache_control_for(path, query, status):
+    """Return an HTTP Cache-Control header value for the given route and status."""
+    if status != 200 or path == "/api/health":
+        return "no-store"
+    if path == "/":
+        return "public, max-age=0, s-maxage=300, stale-while-revalidate=3600"
+    if path.startswith("/api/"):
+        return "public, max-age=60, s-maxage=300, stale-while-revalidate=3600"
+    if query.get("v"):
+        return "public, max-age=31536000, immutable"
+    return "public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800"
 
 
 def json_response(status, payload):
@@ -1542,16 +1596,26 @@ def get_response(path, query):
 class VCTRequestHandler(BaseHTTPRequestHandler):
     server_version = "VCTStats/1.0"
 
-    def do_GET(self):
+    def _handle_request(self, send_body):
         request = urlsplit(self.path)
-        status, body, content_type = get_response(unquote(request.path), parse_qs(request.query))
+        path = unquote(request.path)
+        query = parse_qs(request.query)
+        status, body, content_type = get_response(path, query)
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", cache_control_for(path, query, status))
         for name, value in RESPONSE_HEADERS.items():
             self.send_header(name, value)
         self.end_headers()
-        self.wfile.write(body)
+        if send_body:
+            self.wfile.write(body)
+
+    def do_GET(self):
+        self._handle_request(send_body=True)
+
+    def do_HEAD(self):
+        self._handle_request(send_body=False)
 
     def log_message(self, format_string, *args):
         LOG.info("%s - %s", self.address_string(), format_string % args)
