@@ -2,7 +2,7 @@
 
 An independent VALORANT Champions Tour explorer and fantasy tournament simulator. Compare teams and players across the 2021–2026 seasons, browse past events, and draft a roster to face historical Champions lineups.
 
-**[Open the live app](https://vct-formline.vercel.app/)** · [Team rankings](https://vct-formline.vercel.app/#teams) · [Player rankings](https://vct-formline.vercel.app/#players) · [Champions Simulator](https://vct-formline.vercel.app/#simulator)
+**[Open the live app](https://vct-formline.vercel.app/)** · [Champions Simulator](https://vct-formline.vercel.app/#simulator) · [Project workflow](workflow.md)
 
 [![VCT Formline homepage with links to the simulator and rankings](docs/screenshots/homepage.jpg)](https://vct-formline.vercel.app/)
 
@@ -13,13 +13,16 @@ An independent VALORANT Champions Tour explorer and fantasy tournament simulator
 | [Team rankings](https://vct-formline.vercel.app/#teams) | Compare season power, series records, regional and international finishes, and regional strength. |
 | [Player rankings](https://vct-formline.vercel.app/#players) | Search players and inspect roles, agent picks, map stats, roster history, and tournament achievements. |
 | [Tournament archive](https://vct-formline.vercel.app/#archive) | Filter imported Tier 1 events by season and circuit. |
-| [2027 roadmap](https://vct-formline.vercel.app/#watchlist) | Follow the four regional circuits and the path to Masters Seoul, Masters Valencia, and Champions Austin. |
+| [Champions Simulator](https://vct-formline.vercel.app/#simulator) | Draft a team, play through a 16-team bracket, and watch tactical round replays. |
+| [2027 roadmap](https://vct-formline.vercel.app/#watchlist) | Follow qualifiers across four regions and the path to Masters Seoul, Masters Valencia, and Champions Austin. |
 
 [![Team standings with tournament placements and the scoring breakdown](docs/screenshots/team-rankings.jpg)](https://vct-formline.vercel.app/#teams)
 
 ### Champions Simulator
 
-Draft a Duelist, Controller, Initiator, Sentinel, and Flex from historical player seasons. Pick a region and play through a group stage and double-elimination playoffs against historical Champions rosters. The draft uses season power to show player strength in half-star increments. Each simulated series includes map results, agent compositions, and an MVP.
+Draft a Duelist, Controller, Initiator, Sentinel, and Flex from historical player seasons. Choose a region and face historical Champions rosters in four groups followed by double-elimination playoffs.
+
+Both your matches and the rest of the bracket run through a shared 2D round engine with trained movement policies. Season power informs draft stars and gives stronger players an edge when bots compete for a clear shot. Round replays show agent picks, weapons, shields, credits, utility, and Spike status beside the radar. Series results include map scores and an MVP. [How Champions Simulator works](docs/champions-simulator.md)
 
 [![Champions Simulator draft with role slots, player portraits, and star ratings](docs/screenshots/champions-simulator.jpg)](https://vct-formline.vercel.app/#simulator)
 
@@ -29,13 +32,13 @@ The Python ingestion pipeline collects event, match, and player-map data from [V
 
 - **Team power** combines international achievement (40%), regional achievement (15%), season results (20%), recent form (10%), in-game execution (10%), and opponent strength (5%).
 - **Player power** combines sample-adjusted season performance (65 points), maps played (10), international performance (10), and verified tournament finishes (15). Players qualify after five maps.
-- Rankings summarize imported results for the selected season. Simulator outcomes are fictional and use historical data for player strength and agent picks.
+- Rankings summarize imported results for the selected season. The public standings show up to 100 teams and 500 players per season.
 
-**Stack** · Python, PostgreSQL, FastAPI, and vanilla JavaScript. Production runs on Vercel with hosted PostgreSQL.
+The app uses Python, PostgreSQL, FastAPI, and vanilla JavaScript. Vercel serves production and the simulator runs in the browser.
 
 ## Run locally
 
-Install Python 3.9+ and PostgreSQL. From the repository root, install dependencies, create a database, and copy the environment template. The commands below use PowerShell.
+Install Python and PostgreSQL. Use Node.js for the simulator tests. From the repository root, install dependencies, create a database, and copy the environment template. The commands below use PowerShell.
 
 ```powershell
 python -m pip install -r requirements.txt
@@ -50,7 +53,7 @@ python -m src.db.initialize
 python -m src.web.app
 ```
 
-Open the [local app](http://127.0.0.1:8000/). An empty database needs an import before rankings and historical simulator rosters can load.
+Rankings and historical simulator rosters load after the first data import. The local Tactical Lab can run a seeded 5v5 map from bundled checkpoints without the historical roster database. [Open the local app](http://127.0.0.1:8000/) · [Open the local Tactical Lab](http://127.0.0.1:8000/#skirmish)
 
 ### Import or refresh data
 
@@ -60,12 +63,22 @@ python -m src.db.import_vlr
 python -m src.db.sync_vlr_profiles --historical-events
 ```
 
-The default scrape starts on January 1 of the current UTC year and writes snapshots to `data/raw/`. For a resumable historical import, run `python -m src.scraper.main --backfill --since 2021-01-01 --through-year 2026`. The backfill imports each event as it finishes and skips matches that already have player-map stats.
+The default scrape starts on January 1 of the current UTC year and writes snapshots to `data/raw/`. The historical backfill imports each event as it finishes and skips matches that already have player-map stats.
 
-Run tests with `python -m unittest discover -s tests -v`.
+```powershell
+python -m src.scraper.main --backfill --since 2021-01-01 --through-year 2026
+```
+
+### Verify changes
+
+```powershell
+python -m unittest discover -s tests -v
+node tests/test_simulator_smokes.cjs
+node tests/test_simulator_skirmish.cjs
+```
 
 ## Deployment
 
-Import the repository root into Vercel as a FastAPI project. Set `DATABASE_URL` to the hosted PostgreSQL connection string, initialize or restore the database, and verify `/api/health` after deployment. See the [project workflow](workflow.md) for architecture, ingestion, roster evidence, and validation.
+GitHub’s `main` branch deploys to Vercel as a FastAPI project. It uses the hosted PostgreSQL connection configured in `DATABASE_URL`. Verify `/api/health` and `/api/simulator` after deployment. The Tactical Lab is available in the local app. [Project workflow and database setup](workflow.md)
 
-VCT Formline is independent and unaffiliated with Riot Games. The screenshots were captured from the live app.
+VCT Formline is independent and unaffiliated with Riot Games. The screenshots show the public site and draft screen.

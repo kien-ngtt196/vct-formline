@@ -37,3 +37,13 @@ still gate requests. A request is not a guaranteed cast.
 - [Pro-play smoke breakdown](https://note.com/wakamiya26/n/ne1cd3ed2c085): examples referencing Boaster and SugarZ3ro. Deliberately expanded survival smokes and elevation-based one-ways are situational exceptions, not the default doorway-placement rule. The linked broadcast clips were not directly reviewed in this change.
 
 Validation: `node tests/test_simulator_smokes.cjs`.
+
+## Map coverage and checkpoints
+
+All 28 sites across the 13 supported maps have an execute profile. Champions Simulator loads checkpoints for the tournament map pool. The local Lab can run all 13 maps. Bind, Breeze, Corrode, Fracture, Icebox and Pearl use the local route landmarks as approximate entrance positions. On Bind B the two cuts cover Halls and Elbow. On Pearl A they cover Secret and Link. A split drops the connector cut. Elevated windows, stacked levels and one-way placements need a separate height model.
+
+The smoke aperture test checks the geometry of each proposed placement. It cannot establish that a route landmark coincides with the exact doorway in the current game patch.
+
+[Ranked map guides](https://turbosmurfs.gg/article/valorant-essential-tips-and-tricks-to-place-smokes) · [Bind utility examples](https://mobalytics.gg/valorant/map/bind) · [Multi-map controller tutorial](https://www.youtube.com/watch?v=EdxUQXk3Nkw)
+
+See the [map-by-map smoke benchmark](tactical-lab-smoke-training.md) for the variants and round outcomes that informed the bundled checkpoints.

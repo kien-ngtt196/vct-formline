@@ -1,8 +1,10 @@
-# VCT Scout historical database design
+# VCT Formline historical database design
+
+The current site indexes selected Tier 1 events from the 2021–2026 seasons and lists source-backed 2027 events on the roadmap. Migrations define the deployed schema. The proposal below records an earlier design for finer-grained provenance and roster evidence. [Current tables and import workflow](workflow.md#data-model) · [SQL migrations](src/db/migrations)
 
 ## Coverage
 
-Include Tier 1 VCT events from Masters Reykjavík 2022 (VLR event 926) through the date of each refresh. Include Reykjavík in full and review events that span the starting cutoff. The scope covers Masters, Champions, and Tier 1 regional VCT competition. Exclude Tier 2 Challengers, Ascension, and Game Changers. Review historical regional events against the circuit structure of their season and document the evidence for each inclusion. Store season and calendar dates separately so events are evaluated against the cutoff even if their season label differs from their calendar year.
+The original backfill plan used Masters Reykjavík 2022 (VLR event 926) as its starting point. The current historical backfill starts from the 2021 season. The scope covers Masters, Champions, and Tier 1 regional VCT competition. Exclude Tier 2 Challengers, Ascension, and Game Changers. Review historical regional events against the circuit structure of their season and document the evidence for each inclusion. Store season and calendar dates separately so events are evaluated against the cutoff even if their season label differs from their calendar year.
 
 Maintain a reviewed event manifest by season, with source event ID, circuit, region, event type, inclusion decision, and expected series count where independently available. Start from VLR season archives and cross-check event lists, schedules, and results against Riot event pages where available. Use VLR for match, map, and player-stat detail. Evaluate Riot/GRID as an additional source once credentials and historical coverage are confirmed.
 
@@ -23,9 +25,9 @@ Resolve `PRX`, `prx`, `Paper Rex`, and `paper rex` to one team ID using a review
 
 Roster periods use inclusive starts and exclusive ends when exact dates are known. Keep unknown dates and conflicting evidence visible. Derive moves from evidenced membership changes and retain the announcements behind them. An overlap can be legitimate for a loan, stand-in, or distinct roster, so review overlaps in context. Use VLR profile or event media first, then official team sites, press kits, or verified team/player accounts. Cache assets when reuse is permitted and use a placeholder when no suitable asset is available.
 
-## Backfill and validation
+## Historical validation plan
 
-1. Use a disposable database and preserve the existing database and snapshots. Add forward migrations after migration 007 and keep existing web API contracts during the transition.
+1. Use a disposable database and preserve the existing database and snapshots. Add forward migrations after the latest applied migration and keep existing web API contracts during the transition.
 2. Add manifest-driven event selection and a per-event fetch log. Reuse the parser with throttling, cached raw snapshots and retryable failures. Record discovered, parsed, imported and unresolved match IDs separately.
 3. Pilot Reykjavík. VLR lists 24 completed series. Reconcile all 24 source IDs, compare match scores to maps where applicable, and account for missing stats, roster evidence and parser failures. Reimport the same snapshots to verify row counts and identity links stay stable.
 4. Audit 2026 with the same manifest process. Compare the expected and stored event and series IDs before filling gaps. Repeat season by season through the remaining scope and publish a coverage report with exclusions and known gaps.

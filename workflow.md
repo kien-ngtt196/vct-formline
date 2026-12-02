@@ -1,33 +1,20 @@
-# VCT Scout system workflow
+# VCT Formline workflow
 
-This document describes how data moves through the project, what its current
-outputs mean, and the recommended sequence for extending it.
+VCT Formline imports VLR event and match data into PostgreSQL. The web API serves rankings, profiles, events, and the historical roster catalog for the browser simulator.
 
 ## Current system
 
 ```text
-VLR.gg tier-one event pages
-        |
-        v
-src/scraper/main.py -- timestamped JSON snapshot in data/raw/
-        |
-        v
-src/db/initialize.py -- ordered, versioned PostgreSQL migrations
-        |
-        v
-src/db/import_vlr.py -- idempotent event/match/map/player-stat import
-        |
-        +--> PostgreSQL search and history queries
-        |         |
-        |         v
-        |    src/web/app.py --> src/web/static/
-        |
-        +--> 2026 team power index
-        |
-        +--> VLR team/event profile enrichment and local image assets
-                  |
-                  v
-          leaderboard
+VLR.gg event and match pages
+    -> scraper snapshots in data/raw/
+    -> importer and PostgreSQL schema migrations
+    -> normalized matches, maps, stats and roster evidence in PostgreSQL
+    -> FastAPI on Vercel or the local Python HTTP server
+    -> rankings, profiles, archive, roadmap and Champions draft catalog
+
+Browser simulator
+    -> historical roster catalog, radar terrain and trained map checkpoints
+    -> simulated rounds, series results, bracket progression and replays
 ```
 
 The scraper uses VLR.gg's `tier=60` event listing, stores that source scope as
@@ -106,8 +93,8 @@ Run commands from the repository root in PowerShell.
 
    Imports use upserts, so rerunning the same snapshot should not duplicate
    events, matches, maps, or player rows.
-6. Refresh VLR profile metadata for teams and players appearing in 2026
-   tier-one matches. This also stores event prize-pool text and source-listed
+6. Refresh VLR profile metadata. The default scope is 2026. Use
+   `--historical-events` to include imported historical events. This also stores event prize-pool text and source-listed
    team notes, checks current VLR team-page rosters, and downloads supported
    team/player images into `src/web/static/assets/`:
 
@@ -125,10 +112,12 @@ Run commands from the repository root in PowerShell.
 
    ```powershell
    python -m unittest discover -s tests -v
+   node tests/test_simulator_smokes.cjs
+   node tests/test_simulator_skirmish.cjs
    ```
 
-8. Start the local web app and check search, a player profile, a team history,
-   the matchup estimate, and the 2027 watchlist:
+8. Start the local web app. Check search, rankings, profiles, the archive,
+   the 2027 roadmap, and the simulator draft.
 
    ```powershell
    python -m src.web.app
@@ -141,8 +130,7 @@ Run commands from the repository root in PowerShell.
 
 - Search is limited to imported tier-one data and aliases.
 - Player cards show VLR-sourced images when the profile image URL is available,
-  recent map-level stats, and a clearly labeled local form index.
-- The form index is a presentation summary, not an official VLR rating.
+  recent map-level stats, and season Power calculated by Formline.
 - A player's most recently observed team is not treated as a confirmed roster.
 - External player images/profile links are restricted in the UI to VLR-owned
   hostnames. A missing or blocked image gets a neutral fallback.
@@ -174,42 +162,31 @@ missing finishes receive only verified participation credit where applicable.
 
 ## Global player ranking
 
-Players qualify with five actual maps in the selected season. The score uses
-weighted rating (35%), ACS (25%), KAST (20%), ADR (10%), and kills divided by
-kills plus deaths (10%). The first four rates are capped at 1.0 against
-reference values of 1.2 rating, 300 ACS, 100 KAST, and 150 ADR. The score is
-pulled toward the season's map-weighted player average with a ten-map prior.
+Players qualify with at least five maps in the selected season. The table shows up to 500 players. The score adds four components.
 
-Regional maps count 1×, Masters maps 1.75×, and Champions maps 2.5×. Recognized
-bracket matches count 1.25×, 2.25×, and 3× respectively. The stage bonus uses
-recognizable VLR match URL suffixes. Other matches use the event's base weight.
-International map count and raw average international rating are reported
-separately. The sample-adjusted player score is displayed out of 100.
+| Component | Maximum | Calculation |
+| --- | ---: | --- |
+| Season performance | 65 | Weighted rating, ACS, KAST, ADR and kill share. Smaller samples are pulled toward the season baseline with a 20-map prior. |
+| Maps played | 10 | Scales with actual maps up to 60. |
+| International performance | 10 | Weighted international rating, capped at 1.25 and adjusted with a six-map sample prior. |
+| Verified tournament finishes | 15 | The best three event finishes, weighted by event type and the player's participation. |
 
-## 2027 schedule and roster policy
+The season performance blend uses rating (35%), ACS (25%), KAST (20%), ADR (10%), and kill share (10%). Regional, Masters and Champions maps have separate weights. Recognizable bracket matches receive higher weights. [Ranking implementation](src/analytics/power.py)
 
-The live VLR tier-one listing currently includes multiple 2027-season events,
-including Kickoff qualifiers, [Masters Seoul](https://www.vlr.gg/event/3161/valorant-masters-seoul-2027),
-[Masters Valencia](https://www.vlr.gg/event/3162/valorant-masters-valencia-2027),
-and [Valorant Champions 2027](https://www.vlr.gg/event/3163/valorant-champions-2027).
-The [EMEA Kickoff – Europe Qualifier](https://www.vlr.gg/event/3175/vct-2027-emea-kickoff-europe-qualifier)
-page gives dates of November 5–December 6, 2026 and currently reports zero
-matches. The season label and calendar dates are stored separately: a 2027
-event can occur in 2026. The refresh records listed events, but it does not
-invent fixtures or rosters; only source-backed future matches and dated roster
-tenures are shown. Add roster records only when a reliable source provides them.
+## Archive and 2027 schedule
 
-## Next implementation milestones
+The archive filters imported Tier 1 events by season and circuit. The 2027 roadmap follows the four regions and the progression from qualifiers to regional cups and global events. The database stores season labels separately from calendar dates, so a qualifier played in 2026 can belong to the 2027 season.
 
-1. Add scraper HTML fixtures and broader importer/API tests using a disposable
-   PostgreSQL database.
-2. Add a reviewed VLR parser fixture set and import reconciliation counts.
-3. Add a curated source-backed workflow for confirmed roster announcements and
-   event dates.
-4. Verify the power score against source match/map records and tune its
-   transparent component weights only with a documented reason.
-5. Extend player cards only after profile identity and recent-stat coverage
-   are trustworthy; keep card attributes traceable to real stats.
+## Simulator and deployment
+
+Chromium and other modern browsers run the tactical engine client-side. The Vercel deployment uses `app.py` as the FastAPI entry point. Both servers share `src/web/app.py` for static files and APIs. The homepage and scripts are served as UTF-8.
+
+- Check database connectivity at `/api/health`.
+- Check the historical roster catalog at `/api/simulator`.
+- Open `/#simulator` on the public site and verify that the roster draft loads.
+- Use `/#skirmish` in the local app to test a standalone seeded map. The production HTML omits that route.
+
+[Simulator architecture and checkpoints](docs/champions-simulator.md)
 
 ## Data quality checklist
 
