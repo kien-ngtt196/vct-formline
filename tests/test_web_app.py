@@ -166,13 +166,13 @@ class WebAppTests(unittest.TestCase):
         self.assertIn(b"skirmish-workspace", body)
 
     def test_fifa_card_ovr_tier_and_substats_calibration(self):
-        icon_subs = {"FRG": 96, "AIM": 92, "OPN": 94, "SUP": 72, "CON": 91, "IGL": 55}
+        icon_subs = {"FRG": 96, "AIM": 92, "INT": 95, "SUP": 72, "CON": 91, "IGL": 55}
         self.assertEqual(
             sim_analytics._ovr_from_substats(icon_subs, "Duelist", False, power_score=86.8, intl_maps=20),
             (96, "icon"),
         )
         # Championship teammate with modest box score must stay bounded by their substats (+1 cap).
-        modest_subs = {"FRG": 79, "AIM": 74, "OPN": 78, "SUP": 78, "CON": 80, "IGL": 56}
+        modest_subs = {"FRG": 79, "AIM": 74, "INT": 79, "SUP": 78, "CON": 80, "IGL": 56}
         modest_ovr, modest_tier = sim_analytics._ovr_from_substats(
             modest_subs, "Duelist", False, power_score=80.8, intl_maps=20
         )
@@ -180,39 +180,57 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual(modest_tier, "gold")
 
         # High-IGL captain benefits in OVR vs an identical stat line without IGL duties.
-        igl_subs = {"FRG": 68, "AIM": 72, "OPN": 69, "SUP": 95, "CON": 91, "IGL": 97}
+        igl_subs = {"FRG": 68, "AIM": 72, "INT": 84, "SUP": 95, "CON": 91, "IGL": 97}
         igl_ovr, igl_tier = sim_analytics._ovr_from_substats(
             igl_subs, "Controller", True, power_score=84.0, intl_maps=20
         )
-        self.assertGreaterEqual(igl_ovr, 88)
+        self.assertGreaterEqual(igl_ovr, 90)
         self.assertIn(igl_tier, {"masters", "icon"})
 
-        # Regional-only farmer receives no international reputation bonus and lower caliber.
+        # Elite international Masters/Champions performer gets elite INT, while regional-only stays low.
         intl_stats, _ = sim_analytics._fifa_substats(
-            {"acs": 248, "adr": 158, "hs_pct": 31.5, "kd": 1.24, "fkpr": 0.16, "fk_pct": 0.58,
-             "apr": 0.34, "kast": 75.5, "dpr": 0.65, "rating": 1.21, "win_rate": 0.68,
-             "close_wr": 0.64, "intl_maps": 18, "distinct_maps": 7, "role": "Controller", "power_score": 82.0},
+            {"acs": 248, "adr": 158, "hs_pct": 31.5, "kd": 1.24, "apr": 0.34,
+             "kast": 75.5, "dpr": 0.65, "rating": 1.21, "win_rate": 0.68,
+             "close_wr": 0.64, "intl_maps": 24, "champs_maps": 12,
+             "intl_rating": 1.22, "intl_acs": 245, "intl_kast": 77.0, "intl_wins": 17,
+             "distinct_maps": 7, "role": "Controller", "power_score": 82.0},
             True,
         )
+        self.assertGreaterEqual(intl_stats["INT"], 90)
         reg_stats, _ = sim_analytics._fifa_substats(
-            {"acs": 248, "adr": 158, "hs_pct": 31.5, "kd": 1.24, "fkpr": 0.16, "fk_pct": 0.58,
-             "apr": 0.34, "kast": 75.5, "dpr": 0.65, "rating": 1.21, "win_rate": 0.68,
-             "close_wr": 0.64, "intl_maps": 0, "distinct_maps": 7, "role": "Controller", "power_score": 60.0},
+            {"acs": 248, "adr": 158, "hs_pct": 31.5, "kd": 1.24, "apr": 0.34,
+             "kast": 75.5, "dpr": 0.65, "rating": 1.21, "win_rate": 0.68,
+             "close_wr": 0.64, "intl_maps": 0, "champs_maps": 0,
+             "distinct_maps": 7, "role": "Controller", "power_score": 60.0},
             False,
         )
         self.assertGreater(intl_stats["FRG"], reg_stats["FRG"])
+        self.assertLessEqual(reg_stats["INT"], 63)
+        self.assertGreater(intl_stats["INT"], reg_stats["INT"] + 20)
+
+        struggling_intl, _ = sim_analytics._fifa_substats(
+            {"acs": 170, "adr": 115, "hs_pct": 21.0, "kd": 0.78, "apr": 0.22,
+             "kast": 64.0, "dpr": 0.74, "rating": 0.76, "win_rate": 0.25,
+             "close_wr": 0.30, "intl_maps": 4, "champs_maps": 0,
+             "intl_rating": 0.65, "intl_acs": 155, "intl_kast": 59.0, "intl_wins": 0,
+             "distinct_maps": 4, "role": "Flex", "power_score": 63.0},
+            False,
+        )
+        self.assertLess(struggling_intl["INT"], intl_stats["INT"] - 18)
 
         full_metrics = {
             "acs": 248, "adr": 158, "hs_pct": 31.5, "kd": 1.24,
-            "fkpr": 0.16, "fk_pct": 0.58, "apr": 0.34, "kast": 75.5,
+            "apr": 0.34, "kast": 75.5,
             "dpr": 0.65, "rating": 1.21, "win_rate": 0.68, "close_wr": 0.64,
-            "intl_maps": 18, "distinct_maps": 7, "role": "Controller", "power_score": 82.0,
+            "intl_maps": 18, "champs_maps": 8,
+            "intl_rating": 1.18, "intl_acs": 238, "intl_kast": 75.5, "intl_wins": 12,
+            "distinct_maps": 7, "role": "Controller", "power_score": 82.0,
         }
         igl_stats, igl_score = sim_analytics._fifa_substats(full_metrics, True)
         non_igl_stats, non_igl_score = sim_analytics._fifa_substats(
             {**full_metrics, "role": "Duelist"}, False
         )
-        self.assertEqual(set(igl_stats), {"FRG", "AIM", "OPN", "SUP", "CON", "IGL"})
+        self.assertEqual(set(igl_stats), {"FRG", "AIM", "INT", "SUP", "CON", "IGL"})
         for val in igl_stats.values():
             self.assertGreaterEqual(val, 55)
             self.assertLessEqual(val, 99)
@@ -224,7 +242,7 @@ class WebAppTests(unittest.TestCase):
         self.assertGreaterEqual(igl_stats["IGL"], non_igl_stats["IGL"] + 14)
 
         sparse_stats, sparse_igl = sim_analytics._fifa_substats({}, False)
-        self.assertEqual(set(sparse_stats), {"FRG", "AIM", "OPN", "SUP", "CON", "IGL"})
+        self.assertEqual(set(sparse_stats), {"FRG", "AIM", "INT", "SUP", "CON", "IGL"})
         self.assertIsNone(sparse_igl)
         for key, val in sparse_stats.items():
             self.assertGreaterEqual(val, 45 if key == "IGL" else 55)

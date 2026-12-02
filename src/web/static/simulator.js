@@ -250,11 +250,18 @@
     const rawSubs = person.substats;
     const substats = rawSubs ? {
       ...rawSubs,
+      INT: rawSubs.INT ?? rawSubs.OPN ?? (
+        person.intl_maps
+          ? scale(person.intl_rating ?? person.rating, 0.78, 1.24, 62, 96)
+          : 60
+      ),
       IGL: rawSubs.IGL ?? rawSubs.TAC ?? fallbackIgl,
     } : {
       FRG: scale(person.acs, 155, 272),
       AIM: Math.round(0.45 * scale(person.hs_pct, 16, 38, 60, 98) + 0.55 * scale(person.kd, 0.72, 1.42)),
-      OPN: scale(person.acs, 160, 268, 60, 95),
+      INT: person.intl_maps
+        ? scale(person.intl_rating ?? person.rating, 0.78, 1.24, 62, 96)
+        : 60,
       SUP: scale(person.rating, 0.78, 1.28, 62, 94),
       CON: scale(person.rating, 0.75, 1.31, 60, 96),
       IGL: fallbackIgl,
@@ -269,7 +276,7 @@
   }
 
   function cardTooltip(person, meta) {
-    const subs = ["FRG", "AIM", "OPN", "SUP", "CON", "IGL"]
+    const subs = ["FRG", "AIM", "INT", "SUP", "CON", "IGL"]
       .map((key) => `${key} ${meta.substats[key] ?? "--"}`).join(" · ");
     return `${meta.ovr} OVR (${TIER_LABEL[meta.tier] || ""}) · ${subs}`;
   }
@@ -471,7 +478,19 @@
       for (const key of keys) {
         const val = substats[key] ?? 75;
         const row = node("div", `fut-stat-row${val >= 90 ? " is-elite" : ""}`);
-        if (key === "IGL") {
+        if (key === "FRG") {
+          row.title = `Fragging (${val}) — ACS & ADR combat output`;
+        } else if (key === "AIM") {
+          row.title = `Aim (${val}) — Headshot % & K/D efficiency`;
+        } else if (key === "INT") {
+          row.title = person.intl_maps > 0
+            ? `Big Stage / International (${val}) — ${person.intl_rating != null ? `${Number(person.intl_rating).toFixed(2)} rating across ` : ""}${person.intl_maps} Masters/Champions maps`
+            : `Big Stage / International (${val}) — No international Masters/Champions maps this season`;
+        } else if (key === "SUP") {
+          row.title = `Support (${val}) — Assists per round & KAST`;
+        } else if (key === "CON") {
+          row.title = `Consistency (${val}) — KAST, survival & match rating`;
+        } else if (key === "IGL") {
           row.title = isIgl
             ? `Primary team IGL (${val}) — calls rounds, tempo, and mid-round adaptations`
             : `Support/listener calling (${val}) under team's primary IGL`;
@@ -481,7 +500,7 @@
       }
       return col;
     };
-    stats.append(addStatColumn(["FRG", "AIM", "OPN"]), addStatColumn(["SUP", "CON", "IGL"]));
+    stats.append(addStatColumn(["FRG", "AIM", "INT"]), addStatColumn(["SUP", "CON", "IGL"]));
 
     const footer = node("div", "fut-footer");
     const agentsRow = node("div", "fut-footer-agents");

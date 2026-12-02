@@ -254,11 +254,11 @@ def _scale(value, low, high, out_low=58, out_high=98, default=75):
 
 
 ROLE_OVR_WEIGHTS = {
-    "Duelist": {"FRG": 0.36, "AIM": 0.26, "OPN": 0.24, "CON": 0.14},
-    "Sentinel": {"CON": 0.30, "AIM": 0.28, "FRG": 0.26, "OPN": 0.08, "SUP": 0.08},
-    "Controller": {"SUP": 0.32, "CON": 0.32, "AIM": 0.20, "FRG": 0.16},
-    "Initiator": {"SUP": 0.34, "CON": 0.30, "AIM": 0.20, "FRG": 0.16},
-    "Flex": {"FRG": 0.24, "AIM": 0.22, "CON": 0.24, "SUP": 0.20, "OPN": 0.10},
+    "Duelist": {"FRG": 0.38, "AIM": 0.28, "INT": 0.18, "CON": 0.16},
+    "Sentinel": {"CON": 0.28, "AIM": 0.26, "FRG": 0.22, "INT": 0.16, "SUP": 0.08},
+    "Controller": {"SUP": 0.30, "CON": 0.28, "INT": 0.16, "AIM": 0.14, "FRG": 0.12},
+    "Initiator": {"SUP": 0.30, "CON": 0.28, "INT": 0.16, "AIM": 0.14, "FRG": 0.12},
+    "Flex": {"FRG": 0.22, "AIM": 0.20, "CON": 0.22, "SUP": 0.20, "INT": 0.16},
 }
 
 
@@ -285,14 +285,12 @@ def _ovr_from_substats(substats, role, is_igl=False, power_score=None, intl_maps
 
 
 def _fifa_substats(metrics, is_igl, is_career_igl=False):
-    """Compute the 6 0-99 FIFA substats and team-relative IGL calling rating."""
+    """Compute the 6 0-99 FIFA substats (with INT big-stage & team-relative IGL)."""
     clamp_stat = lambda val: int(round(max(55, min(98, val))))
     acs = metrics.get("acs")
     adr = metrics.get("adr")
     hs_pct = metrics.get("hs_pct")
     kd = metrics.get("kd")
-    fkpr = metrics.get("fkpr")
-    fk_pct = metrics.get("fk_pct")
     apr = metrics.get("apr")
     kast = metrics.get("kast")
     dpr = metrics.get("dpr")
@@ -300,6 +298,11 @@ def _fifa_substats(metrics, is_igl, is_career_igl=False):
     win_rate = metrics.get("win_rate")
     close_wr = metrics.get("close_wr")
     intl_maps = metrics.get("intl_maps") or 0
+    champs_maps = metrics.get("champs_maps") or 0
+    intl_rating = metrics.get("intl_rating")
+    intl_acs = metrics.get("intl_acs")
+    intl_kast = metrics.get("intl_kast")
+    intl_wins = metrics.get("intl_wins")
     distinct_maps = metrics.get("distinct_maps") or 0
     role = metrics.get("role")
     power_score = metrics.get("power_score")
@@ -310,7 +313,36 @@ def _fifa_substats(metrics, is_igl, is_career_igl=False):
 
     frg = clamp_stat(0.55 * _scale(acs, 150, 260) + 0.45 * _scale(adr, 100, 165) + caliber)
     aim = clamp_stat(0.45 * _scale(hs_pct, 15, 36, 60, 98) + 0.55 * _scale(kd, 0.70, 1.36) + caliber)
-    opn = clamp_stat(0.60 * _scale(fkpr, 0.04, 0.21, 55, 98) + 0.40 * _scale(fk_pct, 0.35, 0.66, 58, 98) + caliber)
+
+    if not intl_maps:
+        base_intl = 55.0 + 0.50 * _scale(rating, 0.80, 1.25, 0, 10, default=4)
+        if power_score is not None:
+            base_intl += max(-2.0, min(3.0, (float(power_score) - 65.0) * 0.15))
+        intl_stat = int(round(max(55, min(63, base_intl))))
+    else:
+        im = float(intl_maps)
+        eff_rating = ((float(intl_rating) * im) + (0.96 * 4.0)) / (im + 4.0) if intl_rating is not None else (
+            ((float(rating) * im) + (0.96 * 4.0)) / (im + 4.0) if rating is not None else 0.96
+        )
+        eff_acs = ((float(intl_acs) * im) + (198.0 * 4.0)) / (im + 4.0) if intl_acs is not None else (
+            ((float(acs) * im) + (198.0 * 4.0)) / (im + 4.0) if acs is not None else 198.0
+        )
+        eff_kast = ((float(intl_kast) * im) + (70.0 * 4.0)) / (im + 4.0) if intl_kast is not None else (
+            ((float(kast) * im) + (70.0 * 4.0)) / (im + 4.0) if kast is not None else 70.0
+        )
+        eff_wr = (float(intl_wins) + 2.0) / (im + 4.0) if intl_wins is not None else (
+            float(win_rate) if win_rate is not None else 0.50
+        )
+        perf = (
+            0.48 * _scale(eff_rating, 0.78, 1.24, 56, 97)
+            + 0.20 * _scale(eff_acs, 160, 255, 56, 96)
+            + 0.14 * _scale(eff_kast, 62, 79, 56, 96)
+            + 0.18 * _scale(eff_wr, 0.25, 0.78, 56, 97)
+        )
+        stage_bonus = min(5.5, im * 0.22) + (2.0 if champs_maps >= 6 else (1.0 if champs_maps >= 2 else 0.0))
+        raw_intl = 60.0 + (im / (im + 3.0)) * (perf - 60.0) + stage_bonus
+        intl_stat = int(round(max(57, min(98, raw_intl))))
+
     kast_score = _scale(kast, 60, 79, 60, 98)
     sup = clamp_stat(0.65 * _scale(apr, 0.14, 0.42, 56, 98) + 0.35 * kast_score + caliber)
     surv = 1.0 - float(dpr) if dpr is not None else None
@@ -343,7 +375,7 @@ def _fifa_substats(metrics, is_igl, is_career_igl=False):
     return {
         "FRG": frg,
         "AIM": aim,
-        "OPN": opn,
+        "INT": intl_stat,
         "SUP": sup,
         "CON": con,
         "IGL": igl_stat,
@@ -356,7 +388,8 @@ def simulator_catalog(early_match_filter, season_power):
             WITH played AS MATERIALIZED (
                 SELECT g.id AS game_id, s.year, t.title ~* '^Valorant Champions 20' AS champions,
                        GREATEST(1, COALESCE(g.team1_score, 0) + COALESCE(g.team2_score, 0)) AS rounds,
-                       t.title ~* '(^Valorant Champions 20|masters|lock//in)' AS intl,
+                       (t.title ~* '(^Valorant Champions 20|masters|lock//in)'
+                        AND NOT (s.year = 2021 AND t.title ~* 'stage 1: masters')) AS intl,
                        ABS(g.team1_score - g.team2_score) <= 3 AS close_map,
                        m.team1_id, m.team2_id, g.team1_score, g.team2_score,
                        lower(split_part(trim(g.map_name), ' ', 1)) AS map_key
@@ -382,6 +415,15 @@ def simulator_catalog(early_match_filter, season_power):
                        SUM(stats.first_deaths) AS first_deaths,
                        SUM(played.rounds) AS rounds,
                        COUNT(DISTINCT played.game_id) FILTER (WHERE played.intl) AS intl_maps,
+                       AVG(stats.rating) FILTER (WHERE played.intl) AS intl_rating,
+                       AVG(stats.acs) FILTER (WHERE played.intl) AS intl_acs,
+                       AVG(stats.kast_percentage) FILTER (WHERE played.intl) AS intl_kast,
+                       COUNT(DISTINCT played.game_id) FILTER (
+                           WHERE played.intl AND (
+                               (stats.team_id = played.team1_id AND played.team1_score > played.team2_score)
+                               OR (stats.team_id = played.team2_id AND played.team2_score > played.team1_score)
+                           )
+                       ) AS intl_wins,
                        COUNT(DISTINCT played.map_key) AS distinct_maps,
                        COUNT(DISTINCT played.game_id) FILTER (
                            WHERE (stats.team_id = played.team1_id AND played.team1_score > played.team2_score)
@@ -473,6 +515,7 @@ def simulator_catalog(early_match_filter, season_power):
     parsed_entries = []
     for (year, pid, team_id, maps, champs_maps, rating, acs, hs_pct, adr, kast,
          kills, deaths, assists, first_kills, first_deaths, rounds, intl_maps,
+         intl_rating, intl_acs, intl_kast, intl_wins,
          distinct_maps, map_wins, close_maps, close_wins,
          picks, name, image, local, team, logo, logo_local) in stats:
         role = agent_profile(picks)["role"]
@@ -501,7 +544,9 @@ def simulator_catalog(early_match_filter, season_power):
             "kast": kast, "hs_pct": hs_pct, "kd_val": kd_val, "map_wins": map_wins,
             "fkpr": fkpr, "fk_pct": fk_pct, "apr": apr, "dpr": dpr,
             "win_rate": win_rate, "close_wr": close_wr,
-            "intl_maps": intl_maps, "distinct_maps": distinct_maps,
+            "intl_maps": intl_maps, "intl_rating": intl_rating,
+            "intl_acs": intl_acs, "intl_kast": intl_kast, "intl_wins": intl_wins,
+            "distinct_maps": distinct_maps,
         })
 
     team_igls = _resolve_team_igls(parsed_entries)
@@ -532,10 +577,13 @@ def simulator_catalog(early_match_filter, season_power):
         substats, igl_score = _fifa_substats(
             {
                 "acs": entry["acs"], "adr": entry["adr"], "hs_pct": entry["hs_pct"],
-                "kd": entry["kd_val"], "fkpr": entry["fkpr"], "fk_pct": entry["fk_pct"],
+                "kd": entry["kd_val"],
                 "apr": entry["apr"], "kast": entry["kast"], "dpr": entry["dpr"],
                 "rating": entry["rating"], "win_rate": entry["win_rate"],
                 "close_wr": entry["close_wr"], "intl_maps": entry["intl_maps"],
+                "champs_maps": entry["champs_maps"],
+                "intl_rating": entry["intl_rating"], "intl_acs": entry["intl_acs"],
+                "intl_kast": entry["intl_kast"], "intl_wins": entry["intl_wins"],
                 "distinct_maps": entry["distinct_maps"], "role": role,
                 "power_score": entry["power_score"],
             },
@@ -555,6 +603,8 @@ def simulator_catalog(early_match_filter, season_power):
             "skill": entry["skill"], "power_score": entry["power_score"],
             "ovr": ovr, "tier": tier, "substats": substats,
             "is_igl": is_igl, "igl_score": igl_score,
+            "intl_maps": int(entry["intl_maps"] or 0),
+            "intl_rating": round(float(entry["intl_rating"]), 2) if entry["intl_rating"] is not None else None,
             "rating": round(float(entry["rating"]), 2) if entry["rating"] is not None else None,
             "acs": round(float(entry["acs"])) if entry["acs"] is not None else None,
             "adr": round(float(entry["adr"])) if entry["adr"] is not None else None,
