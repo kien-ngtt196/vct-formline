@@ -40,7 +40,46 @@ CACHE_TTL_SECONDS = 300
 _TEAM_POWER_CACHE = {}
 _PLAYER_POWER_CACHE = {}
 _SIMULATOR_CACHE = {}
+_ASSET_INDEX = None
 _CACHE_LOCK = threading.Lock()
+
+
+def _bundled_assets_index():
+    """Return cached local image lookup tables for bundled player and team assets."""
+    global _ASSET_INDEX
+    if _ASSET_INDEX is not None:
+        return _ASSET_INDEX
+    by_id = {"players": {}, "teams": {}}
+    valid_paths = set()
+    for kind in by_id:
+        root = STATIC_DIR / "assets" / kind
+        if not root.is_dir():
+            continue
+        for entry in sorted(root.iterdir()):
+            if not entry.is_file() or entry.stat().st_size <= 0:
+                continue
+            rel = f"/assets/{kind}/{entry.name}"
+            valid_paths.add(rel)
+            prefix, sep, _ = entry.name.partition("_")
+            if sep and prefix.isdigit():
+                by_id[kind].setdefault(int(prefix), rel)
+    index = (by_id, frozenset(valid_paths))
+    with _CACHE_LOCK:
+        if _ASSET_INDEX is None:
+            _ASSET_INDEX = index
+        return _ASSET_INDEX
+
+
+def _resolve_local_asset(kind, entity_id, db_local_path=None):
+    """Prefer verified DB local path, falling back to any bundled asset matching entity_id."""
+    by_id, valid_paths = _bundled_assets_index()
+    if db_local_path and db_local_path in valid_paths:
+        return db_local_path
+    if entity_id is not None:
+        matched = by_id.get(kind, {}).get(int(entity_id))
+        if matched:
+            return matched
+    return db_local_path
 
 
 def clear_caches():
@@ -142,7 +181,7 @@ def _player_search(cursor, query, limit, year):
             "id": row[0],
             "name": row[1],
             "image_url": row[2],
-            "image_local_path": row[3],
+            "image_local_path": _resolve_local_asset("players", row[0], row[3]),
             "nationality": row[4],
             "source_url": row[5],
             "team_id": row[6],
@@ -231,7 +270,7 @@ def _team_search(cursor, query, limit, year=2026):
             "id": row[0],
             "name": row[1],
             "image_url": row[2],
-            "image_local_path": row[3],
+            "image_local_path": _resolve_local_asset("teams", row[0], row[3]),
             "source_url": row[4],
             "region": row[5],
         }
@@ -421,7 +460,7 @@ def player_details(player_id, year=2026):
                     "source_url": row[6],
                     "notes": row[7],
                     "image_url": row[8],
-                    "image_local_path": row[9],
+                    "image_local_path": _resolve_local_asset("teams", row[0], row[9]),
                 }
                 for row in cursor.fetchall()
             ]
@@ -452,7 +491,7 @@ def player_details(player_id, year=2026):
                     "last_match": row[3],
                     "matches": row[4],
                     "image_url": row[5],
-                    "image_local_path": row[6],
+                    "image_local_path": _resolve_local_asset("teams", row[0], row[6]),
                     "years": row[7],
                 }
                 for row in cursor.fetchall()
@@ -479,7 +518,7 @@ def player_details(player_id, year=2026):
         "id": player[0],
         "name": player[1],
         "image_url": player[2],
-        "image_local_path": player[3],
+        "image_local_path": _resolve_local_asset("players", player[0], player[3]),
         "nationality": player[4],
         "year": year,
         **agent_profile(player_stats[10]),
@@ -687,7 +726,7 @@ def team_details(team_id, year=2026):
         "id": team[0],
         "name": team[1],
         "image_url": team[2],
-        "image_local_path": team[3],
+        "image_local_path": _resolve_local_asset("teams", team[0], team[3]),
         "source_url": team[4],
         "region": ranked_team.get("region") if ranked_team else None,
         "stats": ranked_team,
@@ -699,7 +738,7 @@ def team_details(team_id, year=2026):
                 "id": row[0],
                 "name": row[1],
                 "image_url": row[2],
-                "image_local_path": row[3],
+                "image_local_path": _resolve_local_asset("players", row[0], row[3]),
                 "role": observed_roles.get(row[0]) if not row[4] or row[4].lower() == "player" else row[4],
                 "source_url": row[5],
             }
@@ -710,7 +749,7 @@ def team_details(team_id, year=2026):
                 "id": row[0],
                 "name": row[1],
                 "image_url": row[2],
-                "image_local_path": row[3],
+                "image_local_path": _resolve_local_asset("players", row[0], row[3]),
                 "last_seen": row[4],
                 "role": observed_roles.get(row[0]),
             }
@@ -1036,7 +1075,7 @@ def _compute_team_power_rankings(year=2026):
                     "id": row[0],
                     "name": row[1],
                     "image_url": row[2],
-                    "image_local_path": row[3],
+                    "image_local_path": _resolve_local_asset("teams", row[0], row[3]),
                     "source_url": row[4],
                     "matches_played": row[5],
                     "matches_won": row[6],
@@ -1241,7 +1280,7 @@ def _compute_player_power_by_season(years):
                     "id": row[0],
                     "name": row[1],
                     "image_url": row[2],
-                    "image_local_path": row[3],
+                    "image_local_path": _resolve_local_asset("players", row[0], row[3]),
                     "nationality": row[4],
                     "source_url": row[5],
                     "maps_played": row[6],
@@ -1258,7 +1297,7 @@ def _compute_player_power_by_season(years):
                     **agent_profile(row[19]),
                     "team": row[13],
                     "team_logo_url": row[20],
-                    "team_logo_local_path": row[21],
+                    "team_logo_local_path": _resolve_local_asset("teams", row[22], row[21]),
                     "team_id": row[22],
                     "international_rated_maps": row[23],
                     "weighted_international_rating": row[24],

@@ -301,6 +301,21 @@ class WebAppTests(unittest.TestCase):
             self.assertEqual(mock_power.call_count, 2)
             self.assertEqual(mock_cat.call_count, 2)
 
+    def test_bundled_asset_fallback_resolves_local_images(self):
+        self.assertEqual(
+            web_app._resolve_local_asset("players", 7883, None),
+            "/assets/players/7883_67a4c0f02c6a5.png",
+        )
+        self.assertEqual(
+            web_app._resolve_local_asset("players", 383, None),
+            "/assets/players/383_prosettings.webp",
+        )
+        self.assertEqual(
+            web_app._resolve_local_asset("teams", 15327, None),
+            "/assets/teams/15327_69ea66a9d008c.png",
+        )
+        self.assertIsNone(web_app._resolve_local_asset("players", 999999999, None))
+
 
 if __name__ == "__main__":
     unittest.main()
