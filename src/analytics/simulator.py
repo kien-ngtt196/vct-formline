@@ -175,17 +175,112 @@ TEAM_YEAR_IGLS = {
     ("g2 esports", 2026): "valyn",
     ("global esports", 2026): "kr1stal",
     ("jd gaming", 2026): "berlin",
+    ("karmine corp", 2025): "saadhak",
     ("karmine corp", 2026): "avez",
     ("loud", 2026): "darker",
     ("nongshim redforce", 2026): "rb",
+    ("nrg", 2025): "ethan",
     ("nrg", 2026): "ethan",
     ("paper rex", 2026): "f0rsaken",
+    ("t1", 2025): "stax",
     ("t1", 2026): "munchkin",
     ("team liquid", 2026): "nats",
     ("team vitality", 2026): "jamppi",
     ("tyloo", 2026): "siufatbb",
     ("xi lai gaming", 2026): "wsleo",
 }
+
+TEAM_YEAR_SECONDARY_CALLERS = {
+    ("cloud9", 2021): frozenset({"mitch", "xeta"}),
+    ("envy", 2021): frozenset({"crashies", "marved"}),
+    ("fnatic", 2021): frozenset({"magnum"}),
+    ("gambit esports", 2021): frozenset({"nats", "chronicle"}),
+    ("krü esports", 2021): frozenset({"mazino"}),
+    ("sentinels", 2021): frozenset({"dapr"}),
+    ("team vikings", 2021): frozenset({"sacy"}),
+    ("vision strikers", 2021): frozenset({"mako"}),
+    ("x10 esports", 2021): frozenset({"sscary"}),
+    ("100 thieves", 2022): frozenset({"derrek", "bang"}),
+    ("boom esports", 2022): frozenset({"blazek1ng"}),
+    ("edward gaming", 2022): frozenset({"nobody", "chichoo"}),
+    ("fnatic", 2022): frozenset({"enzo"}),
+    ("funplus phoenix", 2022): frozenset({"shao", "suygetsu"}),
+    ("kiwoom drx", 2022): frozenset({"mako", "zest"}),
+    ("krü esports", 2022): frozenset({"mazino"}),
+    ("leviatán", 2022): frozenset({"melser", "adverso"}),
+    ("loud", 2022): frozenset({"sacy", "pancada"}),
+    ("optic gaming", 2022): frozenset({"crashies", "marved"}),
+    ("paper rex", 2022): frozenset({"f0rsaken", "d4v41", "mindfreak"}),
+    ("team liquid", 2022): frozenset({"jamppi", "soulcas"}),
+    ("xerxia esports", 2022): frozenset({"sscary"}),
+    ("xset", 2022): frozenset({"ayrin", "bcj"}),
+    ("zeta division", 2022): frozenset({"crow", "sugarz3ro"}),
+    ("bilibili gaming", 2023): frozenset({"yosemite", "knight"}),
+    ("edward gaming", 2023): frozenset({"nobody", "chichoo"}),
+    ("evil geniuses", 2023): frozenset({"ethan", "c0m"}),
+    ("fnatic", 2023): frozenset({"chronicle", "leo"}),
+    ("funplus phoenix", 2023): frozenset({"aaaay"}),
+    ("fut esports", 2023): frozenset({"qraxs", "atakaptan"}),
+    ("giants gaming", 2023): frozenset({"cloud", "nukkye"}),
+    ("kiwoom drx", 2023): frozenset({"mako", "zest"}),
+    ("krü esports", 2023): frozenset({"melser"}),
+    ("loud", 2023): frozenset({"cauanzin", "less"}),
+    ("natus vincere", 2023): frozenset({"shao", "suygetsu"}),
+    ("nrg", 2023): frozenset({"crashies", "s0m"}),
+    ("paper rex", 2023): frozenset({"d4v41", "mindfreak"}),
+    ("t1", 2023): frozenset({"xeta", "carpe"}),
+    ("team liquid", 2023): frozenset({"nats", "jamppi"}),
+    ("zeta division", 2023): frozenset({"crow", "sugarz3ro"}),
+    ("bilibili gaming", 2024): frozenset({"flex1n", "knight"}),
+    ("edward gaming", 2024): frozenset({"chichoo", "smoggy"}),
+    ("fnatic", 2024): frozenset({"chronicle"}),
+    ("funplus phoenix", 2024): frozenset({"aaaay", "autumn"}),
+    ("fut esports", 2024): frozenset({"qraxs", "atakaptan"}),
+    ("g2 esports", 2024): frozenset({"trent", "jonahp"}),
+    ("geng", 2024): frozenset({"lakia", "karon"}),
+    ("kiwoom drx", 2024): frozenset({"beyn"}),
+    ("leviatán", 2024): frozenset({"c0m", "mazino"}),
+    ("paper rex", 2024): frozenset({"d4v41", "mindfreak"}),
+    ("sentinels", 2024): frozenset({"sacy", "zellsis"}),
+    ("team heretics", 2024): frozenset({"riens", "wo0t"}),
+    ("team vitality", 2024): frozenset({"sayf", "trexx"}),
+    ("trace esports", 2024): frozenset({"heybay", "luok1ng"}),
+    ("bilibili gaming", 2025): frozenset({"knight"}),
+    ("dragon ranger gaming", 2025): frozenset({"nicc"}),
+    ("edward gaming", 2025): frozenset({"chichoo", "smoggy"}),
+    ("fnatic", 2025): frozenset({"chronicle", "crashies"}),
+    ("g2 esports", 2025): frozenset({"trent", "jonahp", "leaf"}),
+    ("kiwoom drx", 2025): frozenset({"beyn"}),
+    ("mibr", 2025): frozenset({"artzin"}),
+    ("nrg", 2025): frozenset({"s0m", "brawk"}),
+    ("paper rex", 2025): frozenset({"d4v41", "patmen"}),
+    ("rex regum qeon", 2025): frozenset({"xffero", "kushy"}),
+    ("sentinels", 2025): frozenset({"zellsis", "bang"}),
+    ("team heretics", 2025): frozenset({"riens", "wo0t"}),
+    ("team liquid", 2025): frozenset({"patitek"}),
+    ("xi lai gaming", 2025): frozenset({"happywei", "viva"}),
+    ("100 thieves", 2026): frozenset({"bang", "asuna"}),
+    ("edward gaming", 2026): frozenset({"chichoo", "smoggy"}),
+    ("g2 esports", 2026): frozenset({"trent", "leaf"}),
+    ("global esports", 2026): frozenset({"patmen"}),
+    ("karmine corp", 2026): frozenset({"suygetsu"}),
+    ("nongshim redforce", 2026): frozenset({"francis"}),
+    ("nrg", 2026): frozenset({"brawk", "skuba"}),
+    ("paper rex", 2026): frozenset({"d4v41", "invy"}),
+    ("t1", 2026): frozenset({"stax", "meteor"}),
+    ("team liquid", 2026): frozenset({"trexx"}),
+    ("team vitality", 2026): frozenset({"chronicle"}),
+    ("xi lai gaming", 2026): frozenset({"happywei", "lysoar"}),
+}
+
+KNOWN_SECONDARY_CALLERS = frozenset({
+    "chronicle", "d4v41", "trent", "jonahp", "crashies", "sacy", "s0m", "riens",
+    "c0m", "mazino", "chichoo", "lakia", "mindfreak", "shao", "leo", "marved",
+    "patitek", "brawk", "bang", "invy", "patmen", "francis", "heybay", "knight",
+    "qraxs", "crow", "sugarz3ro", "suygetsu", "derrek", "cauanzin", "xeta", "dapr",
+    "ayrin", "bcj", "sayf", "sheydos", "nukkye", "xffero", "viva", "happywei",
+    "aaaay", "luok1ng", "nicc", "kushy", "smoggy", "zellsis", "beyn",
+})
 
 
 def _igl_likelihood(entry):
@@ -262,12 +357,14 @@ ROLE_OVR_WEIGHTS = {
 }
 
 
-def _ovr_from_substats(substats, role, is_igl=False, power_score=None, intl_maps=0):
+def _ovr_from_substats(substats, role, is_igl=False, power_score=None, intl_maps=0, is_secondary_caller=False):
     """Derive FIFA OVR (68-97) and tier directly from role-weighted substats."""
     weights = ROLE_OVR_WEIGHTS.get(role, ROLE_OVR_WEIGHTS["Flex"])
     base = sum(substats[key] * weight for key, weight in weights.items())
     if is_igl:
         base = 0.72 * base + 0.28 * substats["IGL"]
+    elif is_secondary_caller and substats["IGL"] > base:
+        base = 0.90 * base + 0.10 * substats["IGL"]
     rep = 0.0
     if power_score is not None and (intl_maps or 0) >= 4:
         rep = max(0.0, min(2.5, (float(power_score) - 73.0) / 6.0))
@@ -284,8 +381,8 @@ def _ovr_from_substats(substats, role, is_igl=False, power_score=None, intl_maps
     return ovr, tier
 
 
-def _fifa_substats(metrics, is_igl, is_career_igl=False):
-    """Compute the 6 0-99 FIFA substats (with INT big-stage & team-relative IGL)."""
+def _fifa_substats(metrics, is_igl, is_career_igl=False, is_secondary_caller=False):
+    """Compute the 6 0-99 FIFA substats (STG big-stage & realistic co-IGL ratings)."""
     clamp_stat = lambda val: int(round(max(55, min(98, val))))
     acs = metrics.get("acs")
     adr = metrics.get("adr")
@@ -352,24 +449,32 @@ def _fifa_substats(metrics, is_igl, is_career_igl=False):
     close_wr_score = _scale(close_wr, 0.30, 0.75, 68, 96)
     map_breadth = _scale(distinct_maps, 2, 7, 66, 96)
 
+    tactical_core = (
+        0.35 * wr_score
+        + 0.30 * close_wr_score
+        + 0.15 * map_breadth
+        + 0.15 * kast_score
+        + min(7.5, float(intl_maps) * 0.45)
+    )
+
     if is_igl:
-        raw_igl = (
-            0.35 * wr_score
-            + 0.30 * close_wr_score
-            + 0.15 * map_breadth
-            + 0.15 * kast_score
-            + min(7.5, float(intl_maps) * 0.45)
-        )
-        igl_stat = int(round(max(76, min(98, raw_igl))))
+        igl_stat = int(round(max(78, min(98, tactical_core))))
         igl_score = igl_stat
+    elif is_career_igl or is_secondary_caller:
+        penalty = 5.0 if (is_career_igl and is_secondary_caller) else (6.5 if is_career_igl else 6.0)
+        floor = 75 if is_career_igl else 73
+        ceil = 90 if is_career_igl else 86
+        igl_stat = int(round(max(floor, min(ceil, tactical_core - penalty))))
+        igl_score = None
     else:
-        if role == "Duelist":
-            listener_base = _scale(kast, 61, 80, 44, 58, default=50) + _scale(apr, 0.14, 0.36, 0, 5, default=2)
-        else:
-            listener_base = _scale(kast, 61, 80, 50, 64, default=56) + _scale(apr, 0.16, 0.42, 0, 5, default=2)
-        if is_career_igl:
-            listener_base += 4.0
-        igl_stat = int(round(max(45, min(72, listener_base))))
+        comms_base = (
+            0.45 * _scale(kast, 61, 80, 52 if role == "Duelist" else 58, 68 if role == "Duelist" else 74, default=56 if role == "Duelist" else 63)
+            + 0.35 * _scale(close_wr, 0.32, 0.72, 54 if role == "Duelist" else 58, 68 if role == "Duelist" else 74, default=58 if role == "Duelist" else 63)
+            + 0.20 * _scale(apr, 0.14, 0.40, 52 if role == "Duelist" else 58, 68 if role == "Duelist" else 75, default=56 if role == "Duelist" else 63)
+            + min(3.5, float(intl_maps) * 0.18)
+        )
+        floor, ceil = (54, 70) if role == "Duelist" else (60, 76)
+        igl_stat = int(round(max(floor, min(ceil, comms_base))))
         igl_score = None
 
     return {
@@ -550,17 +655,6 @@ def simulator_catalog(early_match_filter, season_power):
         })
 
     team_igls = _resolve_team_igls(parsed_entries)
-    by_team_entries = defaultdict(list)
-    for entry in parsed_entries:
-        by_team_entries[entry["year"], entry["team_id"]].append(entry)
-
-    team_primary_igl_stat = {}
-    for (year, team_id), roster in by_team_entries.items():
-        igl_pid = team_igls.get((year, team_id))
-        igl_entry = next((e for e in roster if e["pid"] == igl_pid), None)
-        if igl_entry is not None:
-            igl_stats, _ = _fifa_substats(igl_entry, is_igl=True)
-            team_primary_igl_stat[year, team_id] = igl_stats["IGL"]
 
     versions = {}
     champ_rosters = defaultdict(list)
@@ -573,7 +667,12 @@ def simulator_catalog(early_match_filter, season_power):
         maps = entry["maps"]
         champs_maps = entry["champs_maps"]
         is_igl = team_igls.get((year, team_id)) == pid
-        is_career_igl = (name or "").strip().lower() in KNOWN_IGLS
+        lower_name = (name or "").strip().lower()
+        team_key = (entry["team"] or "").strip().lower()
+        secondary_set = TEAM_YEAR_SECONDARY_CALLERS.get((team_key, year), frozenset())
+        is_career_igl = lower_name in KNOWN_IGLS
+        is_secondary_caller = (not is_igl) and (lower_name in secondary_set or lower_name in KNOWN_SECONDARY_CALLERS)
+        calling_role = "primary" if is_igl else ("secondary" if (is_career_igl or is_secondary_caller) else "support")
         substats, igl_score = _fifa_substats(
             {
                 "acs": entry["acs"], "adr": entry["adr"], "hs_pct": entry["hs_pct"],
@@ -589,11 +688,12 @@ def simulator_catalog(early_match_filter, season_power):
             },
             is_igl=is_igl,
             is_career_igl=is_career_igl,
+            is_secondary_caller=is_secondary_caller,
         )
-        if not is_igl and (year, team_id) in team_primary_igl_stat:
-            max_listener = max(45, min(72, team_primary_igl_stat[year, team_id] - 14))
-            substats["IGL"] = max(45, min(substats["IGL"], max_listener))
-        ovr, tier = _ovr_from_substats(substats, role, is_igl, entry["power_score"], entry["intl_maps"])
+        ovr, tier = _ovr_from_substats(
+            substats, role, is_igl, entry["power_score"], entry["intl_maps"],
+            is_secondary_caller=(is_secondary_caller or is_career_igl),
+        )
 
         media = entry["media"]
         team_logo = entry["team_logo"]
@@ -602,7 +702,7 @@ def simulator_catalog(early_match_filter, season_power):
             "team": entry["team"], "team_logo": team_logo, "role": role,
             "skill": entry["skill"], "power_score": entry["power_score"],
             "ovr": ovr, "tier": tier, "substats": substats,
-            "is_igl": is_igl, "igl_score": igl_score,
+            "is_igl": is_igl, "igl_score": igl_score, "calling_role": calling_role,
             "intl_maps": int(entry["intl_maps"] or 0),
             "intl_rating": round(float(entry["intl_rating"]), 2) if entry["intl_rating"] is not None else None,
             "rating": round(float(entry["rating"]), 2) if entry["rating"] is not None else None,

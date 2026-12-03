@@ -493,7 +493,9 @@
         } else if (key === "IGL") {
           row.title = isIgl
             ? `Primary team IGL (${val}) — calls rounds, tempo, and mid-round adaptations`
-            : `Support/listener calling (${val}) under team's primary IGL`;
+            : person.calling_role === "secondary"
+              ? `Co-IGL / Secondary caller (${val}) — mid-round calling & tactical voice`
+              : `Tactical comms (${val}) — mid-round info & team play`;
         }
         row.append(node("span", "fut-stat-val", String(val)), node("span", "fut-stat-key", key));
         col.append(row);
@@ -656,14 +658,43 @@
   }
 
   function renderRun(animateProgress = false) {
-    const progress = node("section", "sim-panel sim-progress");
-    const userRecord = record(model.userId).join("–");
-    const status = node("div");
-    status.append(node("h2", "", run.results.GF ? "Tournament complete" : next?.title || "Tournament progress"),
-      node("p", "sim-muted", `Your series record ${userRecord}`));
-    progress.append(status);
-    if (next && !playing) progress.append(button("Play next series", playNext, "sim-button sim-primary"));
-    if (!playing) progress.append(button("New draft", reset, "sim-button sim-ghost"));
+    const strip = node("section", "sim-run-strip");
+    const bar = node("div", "sim-run-bar");
+    const last = lastUserFixture();
+    const wonLast = last ? run.results[last.id]?.winner === model.userId : false;
+    const headlineText = run.results.GF
+      ? (run.results.GF.winner === model.userId ? "Champions" : last?.id === "GF" ? "Runner-up" : "Eliminated")
+      : next?.title || "Tournament progress";
+
+    const status = node("div", "sim-run-status");
+    const heading = node("h2", "", headlineText);
+    heading.tabIndex = -1;
+    status.append(heading, node("span", "sim-record-pill", record(model.userId).join("–")));
+    bar.append(status);
+
+    if (last && !playing) {
+      const destination = next?.title ?? (last.id === "GF" && wonLast ? "Champions trophy" : "Run ended");
+      const trail = node("div", `sim-run-trail${animateProgress ? " sim-bracket-progress-enter" : ""}`);
+      const prevStep = node("span", "sim-run-prev", `${last.title} · ${wonLast ? "Won" : "Lost"}`);
+      const connector = node("span", "sim-progress-connector");
+      connector.setAttribute("aria-hidden", "true");
+      const nextStep = node("strong", "sim-progress-destination", destination);
+      trail.append(prevStep, connector, nextStep);
+      bar.append(trail);
+    }
+
+    const actions = node("div", "sim-run-actions");
+    if (next && !playing) {
+      actions.append(button("Play next series", playNext, "sim-button sim-primary"));
+    } else if (run.results.GF && !playing) {
+      const label = run.results.GF.winner === model.userId ? "View champions" : "View result";
+      actions.append(button(label, () => showChampions(false), "sim-button sim-cta", buttonIcons["View champions"]));
+    }
+    if (!playing) actions.append(button("New draft", reset, "sim-button sim-ghost"));
+    if (actions.childElementCount) bar.append(actions);
+    strip.append(bar);
+
+    if (run.results.GF) strip.append(championSummaryRow());
 
     const nav = node("nav", "sim-tabs");
     nav.setAttribute("aria-label", "Simulator views");
@@ -701,11 +732,7 @@
 
     const layout = node("div", "sim-layout");
     layout.append(rosterPanel(run.teams[model.userId], "Your team"), center, right);
-    root.replaceChildren(progress);
-    const last = lastUserFixture();
-    if (last && !playing) root.append(bracketProgress(last, animateProgress));
-    if (run.results.GF) root.append(championPanel());
-    root.append(nav, layout);
+    root.replaceChildren(strip, nav, layout);
     return center;
   }
 
@@ -714,53 +741,21 @@
       .findLast((fixture) => run.results[fixture.id]?.sides.includes(model.userId));
   }
 
-  function bracketProgress(last, animate) {
-    const won = run.results[last.id].winner === model.userId;
-    const stage = (fixture) => fixture.id === "GF" ? "Championship"
-      : !run.playoffs.includes(fixture) ? `Group ${fixture.id[0]}`
-      : fixture.id.startsWith("U") ? "Upper bracket" : "Lower bracket";
-    const destination = next?.title ?? (last.id === "GF" && won ? "Champions" : "Run ended");
-    const caption = next ? stage(next) : last.id === "GF" && !won ? "Runner-up"
-      : last.id === "GF" ? "Tournament winner" : "Eliminated";
-    const panel = node("section", "sim-panel sim-bracket-progress");
-    if (animate) panel.classList.add("sim-bracket-progress-enter");
-    const heading = node("h2", "", "Bracket progress");
-    heading.tabIndex = -1;
-    const route = node("div", "sim-progress-route");
-    const finished = node("div", "sim-progress-step");
-    finished.append(node("small", "", `${stage(last)} · ${won ? "Won" : "Lost"}`), node("strong", "", last.title));
-    const connector = node("span", "sim-progress-connector");
-    connector.setAttribute("aria-hidden", "true");
-    const upcoming = node("div", "sim-progress-step sim-progress-destination");
-    upcoming.append(node("small", "", caption), node("strong", "", destination));
-    route.append(finished, connector, upcoming);
-    const bracketFixture = next || last;
-    const view = run.playoffs.includes(bracketFixture) ? "Playoffs" : "Groups";
-    const open = button("View bracket", () => {
-      tab = view;
-      if (view === "Groups") groupName = bracketFixture.id[0];
-      renderRun();
-      const bracketHeading = root.querySelector(".sim-center h2");
-      bracketHeading.tabIndex = -1;
-      bracketHeading.focus();
-    }, "sim-button", buttonIcons[view]);
-    panel.append(heading, route, open);
-    return panel;
-  }
-
-  function championPanel() {
+  function championSummaryRow() {
     const result = run.results.GF;
-    const banner = node("section", "sim-champion sim-panel");
-    const title = node("div");
+    const row = node("div", "sim-run-champion");
+    const winnerWrap = node("div", "sim-run-champ-item");
     const finalScore = [...result.score].sort((a, b) => b - a).join("–");
-    title.append(node("p", "eyebrow", "Champions winner"), teamIdentity(run.teams[result.winner], finalScore));
-    const mvp = model.standings([result]).find((row) => row.team === result.winner);
-    const player = node("div");
-    player.append(node("p", "eyebrow", "Finals MVP"), identity(mvp.player, `${mvp.kills}/${mvp.deaths}/${mvp.assists} K/D/A · ${mvp.rating.toFixed(2)} rating · ${Math.round(mvp.acs)} ACS`, true));
-    const label = result.winner === model.userId ? "View champions" : "View tournament result";
-    banner.append(title, player, button(label, () => showChampions(false), "sim-button sim-cta", buttonIcons["View champions"]),
-      button("Team stats", () => { tab = "Team stats"; renderRun(); }, "sim-button sim-ghost"));
-    return banner;
+    winnerWrap.append(node("span", "eyebrow", "Winner"), teamIdentity(run.teams[result.winner], finalScore));
+
+    const mvp = model.standings([result]).find((entry) => entry.team === result.winner);
+    const mvpWrap = node("div", "sim-run-champ-item");
+    mvpWrap.append(
+      node("span", "eyebrow", "Finals MVP"),
+      identity(mvp.player, `${mvp.rating.toFixed(2)} rating · ${Math.round(mvp.acs)} ACS · ${mvp.kills}/${mvp.deaths}/${mvp.assists}`, true),
+    );
+    row.append(winnerWrap, node("span", "sim-run-divider"), mvpWrap);
+    return row;
   }
 
   function showChampions(celebrate) {
@@ -1136,9 +1131,11 @@
       playing = false;
       renderRun(true);
       if (location.hash === "#simulator") {
-        const progressHeading = root.querySelector(".sim-bracket-progress h2");
-        progressHeading.focus({ preventScroll: true });
-        progressHeading.closest("section").scrollIntoView({ block: "nearest" });
+        const progressHeading = root.querySelector(".sim-run-strip h2");
+        if (progressHeading) {
+          progressHeading.focus({ preventScroll: true });
+          progressHeading.closest("section")?.scrollIntoView({ block: "nearest" });
+        }
       }
       if (run.results.GF) {
         const completedRun = run;

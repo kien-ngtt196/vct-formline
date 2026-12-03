@@ -15,13 +15,13 @@ body:has(.sim-page:not([hidden])) {
   align-items: end;
   justify-content: space-between;
   gap: 20px;
-  padding: clamp(22px, 4vw, 48px);
+  padding: clamp(18px, 2.6vw, 30px);
   border: 1px solid #78613d;
   border-radius: 10px;
   background:
     linear-gradient(90deg, #161311 5%, #151210d9 42%, #18120b70),
     url("/vct-images/arena-roadmap.jpg") center 43% / cover;
-  margin-bottom: 18px;
+  margin-bottom: 14px;
 }
 .sim-hero .eyebrow, .sim-page .eyebrow { color: var(--sim-gold); }
 .sim-hero h1 { margin: 8px 0; font-size: clamp(2rem, 5vw, 4.25rem); line-height: 1.05; letter-spacing: -.04em; }
@@ -30,7 +30,8 @@ body:has(.sim-page:not([hidden])) {
 .sim-hero-actions { display: grid; justify-items: end; gap: 10px; flex: none; }
 .sim-hero-buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .sim-hero-actions button { white-space: nowrap; }
-.sim-panel { min-width: 0; padding: 16px; border: 1px solid var(--sim-border); border-radius: 8px; background: var(--sim-panel); }
+.sim-panel { min-width: 0; padding: 14px 16px; border: 1px solid #ffffff14; border-radius: 8px; background: #161310c8; }
+.sim-lineup { padding: 4px 2px; border: 0; background: transparent; }
 .sim-panel h2 { margin: 0 0 12px; font-size: 1.2rem; color: #f3f0e9; }
 .skirmish-setup { display: grid; gap: 12px; }
 .skirmish-controls {
@@ -674,24 +675,78 @@ body:has(.sim-page:not([hidden])) {
 }
 .sim-pill-btn { min-width: 40px; }
 .sim-draft .sim-subtle { margin: 12px 0 0 6px; }
-.sim-progress, .sim-champion { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
-.sim-progress > div { margin-right: auto; }
-.sim-progress h2, .sim-progress p { margin: 0; }
-.sim-bracket-progress {
+.sim-run-strip {
+  display: grid;
+  gap: 8px;
+  padding: 2px 2px 10px;
+}
+.sim-run-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 18px;
+}
+.sim-run-status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.sim-run-status h2 {
+  margin: 0;
+  font-size: 1.2rem;
+  letter-spacing: -.015em;
+  color: #f8f3e8;
+}
+.sim-record-pill {
+  padding: 2px 8px;
+  border: 1px solid #ffffff1a;
+  border-radius: 999px;
+  background: #ffffff0a;
+  color: var(--sim-gold);
+  font-size: .75rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.sim-run-trail {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  margin-right: auto;
+  font-size: .84rem;
+}
+.sim-run-prev { color: var(--sim-muted); }
+.sim-run-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+.sim-run-champion {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 12px 20px;
-  margin-top: 10px;
-  border-color: #78613d;
-  background: linear-gradient(100deg, #241e15, #141414 70%);
+  padding-top: 9px;
+  border-top: 1px solid #ffffff14;
 }
-.sim-bracket-progress h2 { margin: 0; font-size: 1rem; }
-.sim-progress-route { display: flex; align-items: center; gap: 10px; flex: 1 1 245px; }
-.sim-progress-step { min-width: 0; }
-.sim-progress-step small { display: block; color: var(--sim-muted); }
-.sim-progress-destination strong { color: var(--sim-gold); }
-.sim-progress-connector { position: relative; flex: 1 0 24px; max-width: 88px; height: 1px; background: var(--sim-gold); }
+.sim-run-champ-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.sim-run-champ-item .eyebrow { margin: 0; white-space: nowrap; }
+.sim-run-divider {
+  width: 1px;
+  height: 24px;
+  background: #ffffff18;
+  flex: none;
+}
+.sim-progress-destination { color: var(--sim-gold); font-weight: 700; }
+.sim-progress-connector { position: relative; flex: 0 0 26px; width: 26px; height: 1px; background: var(--sim-gold); }
 .sim-progress-connector::after {
   content: "";
   position: absolute;
@@ -707,12 +762,11 @@ body:has(.sim-page:not([hidden])) {
 .sim-bracket-progress-enter .sim-progress-destination { animation: sim-step .3s .22s ease-out both; }
 @keyframes sim-route { from { transform: scaleX(0); } }
 @keyframes sim-step { from { opacity: 0; transform: translateX(-5px); } }
-.sim-champion { margin: 10px 0; border-color: #9b7d44; background: linear-gradient(110deg, #302619, #171514 72%); justify-content: space-between; }
 .sim-tabs {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
-  margin: 12px 0;
+  margin: 0 0 14px;
   border-bottom: 1px solid #2b313c;
 }
 .sim-tabs .sim-button {

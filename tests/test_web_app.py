@@ -227,6 +227,12 @@ class WebAppTests(unittest.TestCase):
             "distinct_maps": 7, "role": "Controller", "power_score": 82.0,
         }
         igl_stats, igl_score = sim_analytics._fifa_substats(full_metrics, True)
+        secondary_stats, secondary_score = sim_analytics._fifa_substats(
+            {**full_metrics, "role": "Initiator"}, False, is_secondary_caller=True
+        )
+        career_teammate_stats, career_score = sim_analytics._fifa_substats(
+            {**full_metrics, "role": "Sentinel"}, False, is_career_igl=True
+        )
         non_igl_stats, non_igl_score = sim_analytics._fifa_substats(
             {**full_metrics, "role": "Duelist"}, False
         )
@@ -235,17 +241,24 @@ class WebAppTests(unittest.TestCase):
             self.assertGreaterEqual(val, 55)
             self.assertLessEqual(val, 99)
         self.assertIsNotNone(igl_score)
-        self.assertGreaterEqual(igl_score, 76)
+        self.assertGreaterEqual(igl_score, 78)
         self.assertLessEqual(igl_score, 98)
+        self.assertIsNone(secondary_score)
+        self.assertGreaterEqual(secondary_stats["IGL"], 73)
+        self.assertLessEqual(secondary_stats["IGL"], 86)
+        self.assertIsNone(career_score)
+        self.assertGreaterEqual(career_teammate_stats["IGL"], 75)
+        self.assertLessEqual(career_teammate_stats["IGL"], 90)
         self.assertIsNone(non_igl_score)
-        self.assertLessEqual(non_igl_stats["IGL"], 72)
-        self.assertGreaterEqual(igl_stats["IGL"], non_igl_stats["IGL"] + 14)
+        self.assertGreaterEqual(non_igl_stats["IGL"], 54)
+        self.assertLessEqual(non_igl_stats["IGL"], 70)
+        self.assertGreater(igl_stats["IGL"], non_igl_stats["IGL"])
 
         sparse_stats, sparse_igl = sim_analytics._fifa_substats({}, False)
         self.assertEqual(set(sparse_stats), {"FRG", "AIM", "STG", "SUP", "CON", "IGL"})
         self.assertIsNone(sparse_igl)
         for key, val in sparse_stats.items():
-            self.assertGreaterEqual(val, 45 if key == "IGL" else 55)
+            self.assertGreaterEqual(val, 54 if key == "IGL" else 55)
             self.assertLessEqual(val, 99)
 
     def test_team_igl_resolution_selects_one_primary_per_team_season(self):
