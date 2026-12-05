@@ -207,7 +207,7 @@ const ChampionsSim = (() => {
     return stats;
   }
 
-  async function playTactical(catalog, run, match, simulate, random = Math.random) {
+  async function playTactical(catalog, run, match, simulate, random = Math.random, onMap) {
     const sides = sidesFor(run, match);
     if (sides.some((side) => !side) || run.results[match.id]) throw new Error("This match is unavailable.");
     const teams = sides.map((id) => run.teams[id]);
@@ -225,8 +225,11 @@ const ChampionsSim = (() => {
         if (round.ended.reason !== "defuse") return [];
         return [`Round ${index + 1} · ${teams[round.ended.winner].name} defuses the Spike`];
       }).slice(-3) : [];
-      maps.push({ ...map, stats, setup, scenes });
-      if (score[won] > match.bestOf / 2) break;
+      const played = { ...map, stats, setup, scenes };
+      maps.push(played);
+      const complete = score[won] > match.bestOf / 2 || maps.length === order.length;
+      if (onMap) await onMap(played, { sides, order, complete, index: maps.length - 1 });
+      if (complete) break;
     }
     const win = Number(score[1] > score[0]);
     return { sides, score, maps, order, winner: sides[win], loser: sides[1 - win] };

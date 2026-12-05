@@ -22,9 +22,9 @@ An independent VALORANT Champions Tour explorer and fantasy tournament simulator
 
 Draft a Duelist, Controller, Initiator, Sentinel, and Flex from historical player seasons. Choose a region and face historical Champions rosters in four groups followed by double-elimination playoffs.
 
-Both your matches and the rest of the bracket run through a shared 2D round engine with trained movement policies. Season power informs draft stars and gives stronger players an edge when bots compete for a clear shot. Round replays show agent picks, weapons, shields, credits, utility, and Spike status beside the radar. Series results include map scores and an MVP. [How Champions Simulator works](docs/champions-simulator.md)
+Player cards show an overall rating and season substats. Your matches use a 2D round engine with trained movement policies, and background fixtures use a faster score model. The first map opens for playback as soon as its rounds are ready. The radar shows agent picks, weapons, shields, credits, utility, and Spike status. Series results include map scores and an MVP. [How Champions Simulator works](docs/champions-simulator.md)
 
-[![Champions Simulator draft with role slots, player portraits, and star ratings](docs/screenshots/champions-simulator.jpg)](https://vct-formline.vercel.app/#simulator)
+[![Champions Simulator draft screen with role slots and player portraits](docs/screenshots/champions-simulator.jpg)](https://vct-formline.vercel.app/#simulator)
 
 ## Data and ranking methodology
 

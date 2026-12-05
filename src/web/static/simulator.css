@@ -103,6 +103,15 @@ body:has(.sim-page:not([hidden])) {
 .sim-panel .eyebrow { margin: 0 0 6px; }
 .sim-muted, .sim-status, .sim-footnote { color: var(--sim-muted); line-height: 1.5; }
 .sim-status { margin: 0 0 10px; }
+.sim-loading {
+  display: grid;
+  min-height: clamp(140px, 24vh, 230px);
+  align-content: center;
+  justify-items: start;
+  gap: 8px;
+  padding: clamp(16px, 3vw, 32px);
+}
+.sim-loading h2, .sim-loading .sim-status { margin: 0; }
 .sim-status[role="status"] { display: flex; align-items: center; gap: .65em; }
 .sim-spinner {
   display: inline-block;

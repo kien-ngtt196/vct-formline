@@ -196,6 +196,22 @@ async function verify() {
   assert.equal(replayedMap.stats[0][0].player, tournamentTeams[0].roster[0]);
   assert.equal(replayedMap.stats.flat().reduce((sum, line) => sum + line.kills, 0),
     replayedMap.replays.reduce((sum, round) => sum + round.kills.length, 0));
+  const series = { ...fixture, bestOf: 3 };
+  const seriesCatalog = { ...catalog, maps: ['Sunset', 'Ascent', 'Split'],
+    comps: { ...catalog.comps, Ascent: catalog.comps.Sunset, Split: catalog.comps.Sunset } };
+  const stages = [];
+  const progressive = await tournament.playTactical(seriesCatalog, run, series, async ({ name }) => {
+    stages.push("simulate " + name);
+    return { name, rounds: [13, 7], timeline: [{ kills: [] }] };
+  }, () => .5, async (map, state) => {
+    assert.equal(stages.at(-1), "simulate " + map.name);
+    assert.equal(state.complete, state.index === 1);
+    await Promise.resolve();
+    stages.push("replay " + map.name);
+  });
+  assert.deepEqual(stages, Array.from(progressive.maps).flatMap(map => ["simulate " + map.name, "replay " + map.name]));
+  assert.equal(progressive.maps.length, 2);
+  assert.equal(progressive.winner, tournamentTeams[0].id);
   const audited = await sim.play(trainedOptions);
   assert.equal(JSON.stringify(exported), JSON.stringify(sim.trainingLog(audited)));
   const track = audited.replays[0].tracks[1][0][0];

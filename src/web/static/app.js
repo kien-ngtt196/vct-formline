@@ -22,6 +22,7 @@ let searchTimer;
 let searchVersion = 0;
 let teamRankingVersion = 0;
 let playerRankingVersion = 0;
+let roadmapStarted = false;
 const regions = [
   {
     key: "americas",
@@ -117,6 +118,12 @@ function showPage(view, scroll = true) {
   if (view === "archive") loadArchive();
   if (view === "simulator") document.dispatchEvent(new Event("simulator:open"));
   if (view === "skirmish") document.dispatchEvent(new Event("skirmish:open"));
+  if ((view === "home" || view === "teams") && !teamRankingVersion) loadPowerRankings();
+  if ((view === "home" || view === "players") && !playerRankingVersion) loadPlayerRankings();
+  if (view === "watchlist" && !roadmapStarted) {
+    roadmapStarted = true;
+    loadRoadmap();
+  }
 }
 
 function setupHomeVideo() {
@@ -301,8 +308,8 @@ function safeSourceUrl(value) {
   }
 }
 
-async function getJson(path) {
-  const response = await fetch(path);
+async function getJson(path, options) {
+  const response = await fetch(path, options);
   const payload = await response.json();
   if (!response.ok) throw new Error(payload.error || `Request failed (${response.status}).`);
   return payload;
@@ -1403,6 +1410,3 @@ for (const event of document.querySelectorAll(".roadmap-global")) {
 }
 
 setupHomeVideo();
-loadPowerRankings();
-loadPlayerRankings();
-loadRoadmap();
