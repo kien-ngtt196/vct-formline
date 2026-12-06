@@ -5,6 +5,7 @@
   "regions": ["sin1"],
   "functions": {
     "app.py": {
+      "includeFiles": "src/web/snapshots/**",
       "excludeFiles": "{.env*,.neon/**,.agents/**,.codex/**,.github/**,data/**,docs/**,prompts/**,src/core/**,tests/**,tools/**,*.md,skills-lock.json}"
     }
   }

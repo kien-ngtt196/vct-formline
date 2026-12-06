@@ -298,6 +298,11 @@ class WebAppTests(unittest.TestCase):
             precompute.generate(output)
             snapshot = output / "player-power-rankings-2022.json"
             saved = snapshot.read_bytes()
+            with patch.object(web_app, "SNAPSHOTS", output):
+                status, body, content_type = asgi_app.get_response("/snapshots/" + snapshot.name, {})
+                self.assertEqual(asgi_app.get_response("/snapshots/../app.py", {})[0], 404)
+                self.assertEqual((status, body), (200, saved))
+                self.assertTrue(content_type.startswith("application/json"))
             self.assertEqual(json.loads(saved), {"year": 2022, "players": list(range(500)), "total": 600})
             response.return_value = web_app.json_response(503, {"error": "Unavailable"})
             with self.assertRaises(RuntimeError):

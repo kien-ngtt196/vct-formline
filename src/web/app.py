@@ -1458,7 +1458,7 @@ def cache_control_for(path, query, status):
         return "no-store"
     if path == "/":
         return "public, max-age=0, s-maxage=300, stale-while-revalidate=3600"
-    if path == "/api/simulator":
+    if path.startswith("/snapshots/") or path == "/api/simulator":
         return "public, max-age=300, s-maxage=3600, stale-while-revalidate=21600"
     if path.startswith("/api/"):
         return "public, max-age=60, s-maxage=300, stale-while-revalidate=3600"
@@ -1512,7 +1512,7 @@ def home_payload():
     return _cached_lookup(_HOME_CACHE, "leaders", lambda: shared_json("home", 900, build))
 
 
-SNAPSHOTS = Path(__file__).resolve().parents[2] / "public" / "snapshots"
+SNAPSHOTS = Path(__file__).resolve().parent / "snapshots"
 
 
 def snapshot_name(path, query):
@@ -1527,6 +1527,11 @@ def snapshot_name(path, query):
 
 def get_response(path, query):
     try:
+        if path.startswith("/snapshots/"):
+            filename = path.removeprefix("/snapshots/")
+            if not re.fullmatch(r"(?:home|simulator|(?:events|power-rankings|player-power-rankings)-202[1-6])\.json", filename):
+                return json_response(404, {"error": "Not found."})
+            return static_response(filename, SNAPSHOTS)
         if os.getenv("VERCEL") == "1" and path in ("/api/simulator", "/api/home", "/api/events"):
             filename = snapshot_name(path, query)
             if filename and (SNAPSHOTS / filename).is_file():

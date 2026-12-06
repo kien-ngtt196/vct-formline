@@ -9,6 +9,7 @@ __pycache__/
 
 # Generated public responses
 /public/snapshots/
+/src/web/snapshots/
 
 # Scraper snapshots and generated exports
 data/raw/
