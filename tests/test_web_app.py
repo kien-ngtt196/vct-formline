@@ -1,13 +1,15 @@
 import json
 import os
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import MagicMock, patch
 
 from starlette.requests import Request
 
 import app as asgi_app
 from src.analytics import simulator as sim_analytics
-from src.web import app as web_app
+from src.web import app as web_app, precompute
 
 
 def _make_request(method, path, query_string=b""):
@@ -283,6 +285,24 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual(resolved[2021, 10], 1)
         self.assertEqual(resolved[2025, 20], 2)
         self.assertEqual(resolved[2024, 30], 6)
+
+    def test_export_limits_rankings_and_rejects_incomplete_replacement(self):
+        request = ("player-power-rankings", {"year": ["2022"]}, ("players",))
+        data = {"year": 2022, "players": list(range(600))}
+        with (
+            TemporaryDirectory() as folder,
+            patch.object(precompute, "snapshot_requests", return_value=[request]),
+            patch.object(web_app, "get_response", return_value=web_app.json_response(200, data)) as response,
+        ):
+            output = Path(folder) / "snapshots"
+            precompute.generate(output)
+            snapshot = output / "player-power-rankings-2022.json"
+            saved = snapshot.read_bytes()
+            self.assertEqual(json.loads(saved), {"year": 2022, "players": list(range(500)), "total": 600})
+            response.return_value = web_app.json_response(503, {"error": "Unavailable"})
+            with self.assertRaises(RuntimeError):
+                precompute.generate(output)
+            self.assertEqual(snapshot.read_bytes(), saved)
 
     def test_home_only_returns_leaders_and_full_counts(self):
         rows = [{"name": str(n), "power_score": 99 - n, "unused": True} for n in range(7)]

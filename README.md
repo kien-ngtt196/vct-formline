@@ -79,6 +79,6 @@ node tests/test_simulator_skirmish.cjs
 
 ## Deployment
 
-GitHub’s `main` branch deploys to Vercel as a FastAPI project. It uses the hosted PostgreSQL connection configured in `DATABASE_URL`. Verify `/api/health` and `/api/simulator` after deployment. The Tactical Lab is available in the local app. [Project workflow and database setup](workflow.md)
+GitHub’s `main` branch deploys to Vercel as a FastAPI project. It uses the hosted PostgreSQL connection configured in `DATABASE_URL`. The build runs `python -m src.web.precompute` to generate the draft, homepage leaders, rankings and tournament archive for 2021–2026. Redeploy after importing data to refresh these files. A failed production export stops publication. Verify `/api/health` and `/snapshots/simulator.json` after deployment. The Tactical Lab is available in the local app. [Project workflow and database setup](workflow.md)
 
 VCT Formline is independent and unaffiliated with Riot Games. The screenshots show the public site and draft screen.

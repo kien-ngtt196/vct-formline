@@ -311,6 +311,18 @@ function safeSourceUrl(value) {
 }
 
 async function getJson(path, options) {
+  if (document.documentElement.hasAttribute("data-snapshots")) {
+    const match = path.match(/^\/api\/(?:(home|simulator)|(events|power-rankings|player-power-rankings)\?year=(202[1-6]))$/);
+    if (match) {
+      const name = match[1] || `${match[2]}-${match[3]}`;
+      try {
+        const snapshot = await fetch(`/snapshots/${name}.json`, options);
+        if (snapshot.ok) return await snapshot.json();
+      } catch (error) {
+        if (options?.signal?.aborted) throw error;
+      }
+    }
+  }
   const response = await fetch(path, options);
   const payload = await response.json();
   if (!response.ok) throw new Error(payload.error || `Request failed (${response.status}).`);
@@ -1259,7 +1271,7 @@ async function loadPowerRankings() {
     if (year === "2026") {
       renderHomeLeaders(homeTopTeams, powerTeams, "team");
       document.querySelectorAll('[data-count="teams"]').forEach((counter) => {
-        counter.textContent = String(payload.teams.length);
+        counter.textContent = String(payload.total ?? payload.teams.length);
       });
     }
     powerRankings.replaceChildren(
@@ -1291,7 +1303,7 @@ async function loadPlayerRankings() {
     const rankedPlayers = payload.players.slice(0, 500);
     if (year === "2026") {
       document.querySelectorAll('[data-count="players"]').forEach((counter) => {
-        counter.textContent = String(payload.players.length);
+        counter.textContent = String(payload.total ?? payload.players.length);
       });
       renderHomeLeaders(homeTopPlayers, rankedPlayers, "player");
     }

@@ -1512,11 +1512,30 @@ def home_payload():
     return _cached_lookup(_HOME_CACHE, "leaders", lambda: shared_json("home", 900, build))
 
 
+SNAPSHOTS = Path(__file__).resolve().parents[2] / "public" / "snapshots"
+
+
+def snapshot_name(path, query):
+    if path in ("/api/home", "/api/simulator"):
+        return path[5:] + ".json"
+    if path in ("/api/events", "/api/power-rankings", "/api/player-power-rankings"):
+        year = query.get("year", ["2026"])[0]
+        if re.fullmatch(r"202[1-6]", year):
+            return f"{path[5:]}-{year}.json"
+    return None
+
+
 def get_response(path, query):
     try:
+        if os.getenv("VERCEL") == "1" and path in ("/api/simulator", "/api/home", "/api/events"):
+            filename = snapshot_name(path, query)
+            if filename and (SNAPSHOTS / filename).is_file():
+                return static_response(filename, SNAPSHOTS)
         if path == "/":
             status, body, content_type = static_response("index.html")
             if os.environ.get("VERCEL") == "1":
+                if os.getenv("DATABASE_URL"):
+                    body = body.replace(b'<html lang="en"', b'<html lang="en" data-snapshots')
                 body = re.sub(rb"<!-- LOCAL LAB START -->.*?<!-- LOCAL LAB END -->", b"", body, flags=re.S)
             return status, body, content_type
         elif path in {"/app.css", "/app.js", "/simulator.css", "/simulator-engine.js", "/simulator.js",
