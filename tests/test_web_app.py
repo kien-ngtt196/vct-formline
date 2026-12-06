@@ -1,3 +1,4 @@
+import json
 import os
 import unittest
 from unittest.mock import MagicMock, patch
@@ -282,6 +283,42 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual(resolved[2021, 10], 1)
         self.assertEqual(resolved[2025, 20], 2)
         self.assertEqual(resolved[2024, 30], 6)
+
+    def test_home_only_returns_leaders_and_full_counts(self):
+        rows = [{"name": str(n), "power_score": 99 - n, "unused": True} for n in range(7)]
+        with (
+            patch.object(web_app, "team_power_rankings", return_value=rows),
+            patch.object(web_app, "player_power_rankings", return_value=rows[:5]),
+        ):
+            response = json.loads(web_app.get_response("/api/home", {})[1])
+        self.assertEqual(response["team_count"], 7)
+        self.assertEqual(response["player_count"], 5)
+        for key in ("teams", "players"):
+            self.assertEqual([row["name"] for row in response[key]], ["0", "1", "2"])
+            self.assertNotIn("unused", response[key][0])
+
+    def test_shared_catalog_survives_instance_reset_and_cache_failure(self):
+        with (
+            patch.dict(os.environ, VERCEL="1", VERCEL_GIT_COMMIT_SHA="test-release"),
+            patch("vercel.cache.RuntimeCache") as runtime,
+            patch.object(web_app, "player_power_by_season", return_value={}),
+            patch.object(web_app, "simulator_catalog", return_value={"players": []}) as catalog,
+        ):
+            cache = runtime.return_value
+            cache.get.return_value = None
+            expected = web_app.simulator_payload()
+            key, body, options = cache.set.call_args.args
+            self.assertEqual(key, "test-release:simulator")
+            self.assertEqual(options["ttl"], 21600)
+            web_app.clear_caches()
+            cache.get.return_value = body
+            self.assertEqual(web_app.simulator_payload(), expected)
+            catalog.assert_called_once()
+            web_app.clear_caches()
+            cache.get.side_effect = OSError("cache offline")
+            with self.assertLogs("src.web.read_models", level="WARNING"):
+                self.assertEqual(web_app.simulator_payload(), expected)
+            self.assertEqual(catalog.call_count, 2)
 
     def test_simulator_payload_caches_and_clears(self):
         sample = {"regions": ("Pacific",), "players": [], "teams": [], "maps": [], "comps": {}, "agents": {}}

@@ -5,6 +5,7 @@ import os
 import re
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
@@ -20,6 +21,7 @@ from src.analytics.power import (
 from src.analytics.roles import agent_profile
 from src.analytics.simulator import simulator_catalog
 from src.db.database import connect
+from src.web.read_models import shared_json
 
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
@@ -40,8 +42,10 @@ CACHE_TTL_SECONDS = 300
 _TEAM_POWER_CACHE = {}
 _PLAYER_POWER_CACHE = {}
 _SIMULATOR_CACHE = {}
+_HOME_CACHE = {}
 _ASSET_INDEX = None
 _CACHE_LOCK = threading.Lock()
+_LOAD_LOCKS = {}
 
 
 def _bundled_assets_index():
@@ -88,21 +92,25 @@ def clear_caches():
         _TEAM_POWER_CACHE.clear()
         _PLAYER_POWER_CACHE.clear()
         _SIMULATOR_CACHE.clear()
+        _HOME_CACHE.clear()
 
 
 def _cached_lookup(cache, key, loader):
     """Return a cached value within CACHE_TTL_SECONDS, or load and store it."""
     if CACHE_TTL_SECONDS <= 0:
         return loader()
-    now = time.monotonic()
+    # Each key is a validated season, season tuple or fixed public endpoint.
     with _CACHE_LOCK:
-        entry = cache.get(key)
-        if entry is not None and (now - entry[0]) < CACHE_TTL_SECONDS:
-            return entry[1]
-    value = loader()
-    with _CACHE_LOCK:
-        cache[key] = (time.monotonic(), value)
-    return value
+        load_lock = _LOAD_LOCKS.setdefault((id(cache), key), threading.Lock())
+    with load_lock:
+        with _CACHE_LOCK:
+            entry = cache.get(key)
+            if entry is not None and time.monotonic() - entry[0] < CACHE_TTL_SECONDS:
+                return entry[1]
+        value = loader()
+        with _CACHE_LOCK:
+            cache[key] = (time.monotonic(), value)
+        return value
 
 # Three historical exhibitions have generic VLR URL slugs.
 EXHIBITION_MATCH_IDS = ("180279", "321373", "450589")
@@ -760,16 +768,21 @@ def team_details(team_id, year=2026):
 
 
 def season_achievements(cursor, year):
+    return _achievements_by_year(cursor, (year,))[year]
+
+
+def _achievements_by_year(cursor, years):
     cursor.execute(
         f"""
         WITH events AS (
-            SELECT t.id, t.title, t.logo_url, t.region, t.status, CASE
+            SELECT s.year, t.id, t.title, t.logo_url, t.region, t.status, CASE
                 WHEN t.title ILIKE 'Valorant Champions 20%%' THEN 'champions'
-                WHEN {masters_event("t.title", year)} THEN 'masters'
+                WHEN CASE WHEN s.year = 2021 THEN {masters_event("t.title", 2021)}
+                          ELSE {masters_event("t.title", 2026)} END THEN 'masters'
                 ELSE 'regional'
             END AS kind
             FROM tournaments t JOIN seasons s USING (season_id)
-            WHERE t.tier = 'tier1' AND s.year = %s
+            WHERE t.tier = 'tier1' AND s.year = ANY(%s)
         ),
         participants AS (
             SELECT m.tournament_id, team.id AS team_id
@@ -777,13 +790,14 @@ def season_achievements(cursor, year):
             CROSS JOIN LATERAL (VALUES (m.team1_id), (m.team2_id)) team(id)
             WHERE team.id IS NOT NULL
               AND lower(m.status) IN ('final', 'completed', 'complete')
-              AND {ranking_match('m', 'e.title', year)}
+              AND CASE WHEN e.year = 2021 THEN ({ranking_match('m', 'e.title', 2021)})
+                       ELSE ({competitive_match('m')}) END
             UNION
             SELECT r.tournament_id, r.team_id
             FROM team_event_results r JOIN events e ON e.id = r.tournament_id
             JOIN teams t ON t.team_id = r.team_id
             WHERE (r.prize IS NOT NULL OR r.placement_text IS NOT NULL)
-              -- FPX received compensation after withdrawing from Reykjavík.
+              -- FPX received compensation after withdrawing from ReykjavÃ­k.
               AND NOT (r.tournament_id = '926' AND t.canonical_name = 'funplus phoenix')
         ),
         regional_finals AS (
@@ -795,11 +809,11 @@ def season_achievements(cursor, year):
               AND lower(m.status) IN ('final', 'completed', 'complete')
               AND m.team1_id IS NOT NULL AND m.team2_id IS NOT NULL
               AND m.team1_score <> m.team2_score
-              AND {ranking_match('m', 'e.title', year) if year == 2021 else 'TRUE'}
+              AND (e.year <> 2021 OR ({ranking_match('m', 'e.title', 2021)}))
             GROUP BY m.tournament_id
             HAVING COUNT(*) = 1
         )
-        SELECT e.id, e.kind, p.team_id, COALESCE(r.placement_text, CASE
+        SELECT e.year, e.id, e.kind, p.team_id, COALESCE(r.placement_text, CASE
             WHEN p.team_id = f.team1_id THEN CASE WHEN f.score1 > f.score2 THEN '1st' ELSE '2nd' END
             WHEN p.team_id = f.team2_id THEN CASE WHEN f.score2 > f.score1 THEN '1st' ELSE '2nd' END
         END), e.title, e.logo_url, e.region, e.status
@@ -808,9 +822,15 @@ def season_achievements(cursor, year):
           ON r.tournament_id = e.id AND r.team_id = p.team_id
         LEFT JOIN regional_finals f ON f.tournament_id = e.id
         """,
-        (year,),
+        (list(years),),
     )
-    rows = cursor.fetchall()
+    grouped = {year: [] for year in years}
+    for year, *row in cursor.fetchall():
+        grouped[year].append(row)
+    return {year: _score_achievements(rows) for year, rows in grouped.items()}
+
+
+def _score_achievements(rows):
     international_events = {
         event_id: kind for event_id, kind, *_ in rows if kind != "regional"
     }
@@ -1269,8 +1289,8 @@ def _compute_player_power_by_season(years):
             rows = cursor.fetchall()
             placements = {
                 (team_id, event["event_id"]): event
-                for year in years
-                for team_id, achievement in season_achievements(cursor, year).items()
+                for season in _achievements_by_year(cursor, years).values()
+                for team_id, achievement in season.items()
                 for event in achievement["achievement_events"]
                 if (placement_rank(event["placement"]) or 0) > 0
             }
@@ -1438,6 +1458,8 @@ def cache_control_for(path, query, status):
         return "no-store"
     if path == "/":
         return "public, max-age=0, s-maxage=300, stale-while-revalidate=3600"
+    if path == "/api/simulator":
+        return "public, max-age=300, s-maxage=3600, stale-while-revalidate=21600"
     if path.startswith("/api/"):
         return "public, max-age=60, s-maxage=300, stale-while-revalidate=3600"
     if query.get("v"):
@@ -1446,7 +1468,7 @@ def cache_control_for(path, query, status):
 
 
 def json_response(status, payload):
-    return status, json.dumps(payload, default=str).encode("utf-8"), "application/json; charset=utf-8"
+    return status, json.dumps(payload, default=str, separators=(",", ":")).encode("utf-8"), "application/json; charset=utf-8"
 
 
 def static_response(relative_path, base_directory=STATIC_DIR):
@@ -1468,7 +1490,26 @@ def simulator_payload():
             for player in players
         }
         return json_response(200, simulator_catalog(ranking_match("m", "t.title", 2021), power))
-    return _cached_lookup(_SIMULATOR_CACHE, "catalog", _build)
+    return _cached_lookup(_SIMULATOR_CACHE, "catalog", lambda: shared_json("simulator", 21600, _build))
+
+
+def home_payload():
+    def build():
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            team_task = pool.submit(team_power_rankings, 2026)
+            players = player_power_rankings(2026)
+            teams = team_task.result()
+        fields = {"id", "name", "team", "role", "region", "power_score", "image_local_path",
+                  "image_url", "achievement_events", "tournament_finishes"}
+
+        def leaders(entries):
+            return [{k: v for k, v in row.items() if k in fields} for row in entries[:3]]
+
+        return json_response(200, {
+            "teams": leaders(teams), "players": leaders(players),
+            "team_count": len(teams), "player_count": len(players),
+        })
+    return _cached_lookup(_HOME_CACHE, "leaders", lambda: shared_json("home", 900, build))
 
 
 def get_response(path, query):
@@ -1495,6 +1536,8 @@ def get_response(path, query):
                 with connection.cursor() as cursor:
                     cursor.execute("SELECT 1")
             return json_response(200, {"status": "ok", "database": "connected"})
+        elif path == "/api/home":
+            return home_payload()
         elif path == "/api/simulator":
             return simulator_payload()
         elif path == "/api/events":

@@ -7,10 +7,15 @@ from pathlib import Path
 CATALOG_PATH = Path(__file__).resolve().parents[2] / "vct_images" / "agents" / "catalog.json"
 
 
+@lru_cache(maxsize=256)
+def _agent_key(pick):
+    return "".join(char for char in pick.casefold() if char.isalnum())
+
+
 def agent_profile(picks):
     catalog = agent_catalog()
     counts = Counter(
-        "".join(char for char in pick.casefold() if char.isalnum())
+        _agent_key(pick)
         for pick in (picks or ()) if pick
     )
     roles = Counter()

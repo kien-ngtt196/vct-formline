@@ -20,6 +20,7 @@ const pageLinks = [...document.querySelectorAll("[data-view-target]")];
 
 let searchTimer;
 let searchVersion = 0;
+let homeStandingsStarted = false;
 let teamRankingVersion = 0;
 let playerRankingVersion = 0;
 let roadmapStarted = false;
@@ -118,8 +119,9 @@ function showPage(view, scroll = true) {
   if (view === "archive") loadArchive();
   if (view === "simulator") document.dispatchEvent(new Event("simulator:open"));
   if (view === "skirmish") document.dispatchEvent(new Event("skirmish:open"));
-  if ((view === "home" || view === "teams") && !teamRankingVersion) loadPowerRankings();
-  if ((view === "home" || view === "players") && !playerRankingVersion) loadPlayerRankings();
+  if (view === "home" && !homeStandingsStarted) loadHomeStandings();
+  if (view === "teams" && !teamRankingVersion) loadPowerRankings();
+  if (view === "players" && !playerRankingVersion) loadPlayerRankings();
   if (view === "watchlist" && !roadmapStarted) {
     roadmapStarted = true;
     loadRoadmap();
@@ -1218,6 +1220,21 @@ function showRankingMessage(tableBody, columns, text, loading = false) {
   cell.textContent = text;
   tableBody.replaceChildren(row);
   tableBody.closest(".table-scroll").scrollTo(0, 0);
+}
+
+async function loadHomeStandings() {
+  homeStandingsStarted = true;
+  try {
+    const data = await getJson("/api/home");
+    renderHomeLeaders(homeTopTeams, data.teams, "team");
+    renderHomeLeaders(homeTopPlayers, data.players, "player");
+    document.querySelector('[data-count="teams"]').textContent = String(data.team_count);
+    document.querySelector('[data-count="players"]').textContent = String(data.player_count);
+  } catch (error) {
+    homeStandingsStarted = false;
+    renderHomeLeaders(homeTopTeams, [], "team", error.message);
+    renderHomeLeaders(homeTopPlayers, [], "player", error.message);
+  }
 }
 
 async function loadPowerRankings() {
